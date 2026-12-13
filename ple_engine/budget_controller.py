@@ -174,3 +174,92 @@ class LagrangianBudgetController:
             "completion_tokens": self.total_completion_tokens,
             "elapsed_sec": round(time.monotonic() - self.start_ts, 2),
         }
+
+
+class ComputeAllocation(tuple):
+    """Lightweight allocation record (reasoning_effort, max_audit_rounds, compact_threshold_tokens)."""
+    __slots__ = ()
+
+    def __new__(cls, reasoning_effort: str, max_audit_rounds: int, compact_threshold_tokens: int):
+        return super().__new__(cls, (reasoning_effort, max_audit_rounds, compact_threshold_tokens))
+
+    @property
+    def reasoning_effort(self) -> str:
+        return self[0]
+
+    @property
+    def max_audit_rounds(self) -> int:
+        return self[1]
+
+    @property
+    def compact_threshold_tokens(self) -> int:
+        return self[2]
+
+
+@dataclass(slots=True)
+class AdaptiveComputeRouter:
+    """Optimal-stopping compute router encoding Thinking+Kernel synergy & context-bounded audit."""
+
+    audit_reserve_sec: float = 15 * 60.0
+    audit_round_tokens: int = 10_000
+    base_prefix_tokens: int = 6_000
+    wns_stop_threshold: float = 0.95
+    kernel_synergy_gain: float = 0.35
+
+    @staticmethod
+    def _model_caps(model_name: str) -> tuple[bool, float, float, int]:
+        norm = model_name.lower()
+        if "opus" in norm or "claude" in norm:
+            return (True, 0.28, 70.0, 24_576)
+        if "gemini" in norm:
+            return (False, 0.14, 55.0, 16_384)
+        return (False, 0.02, 45.0, 8_192)
+
+    def allocate(
+        self,
+        model_name: str,
+        ctx_limit: int,
+        remaining_sec: float,
+        kernel_available: bool,
+        current_wns: float,
+        *,
+        open_violations: int = 0,
+        lambda_c: float = 0.025,
+    ) -> ComputeAllocation:
+        supports_max, high_cost, high_sec, out_headroom = self._model_caps(model_name)
+        wns = max(0.0, min(1.0, float(current_wns)))
+
+        usable_ctx = max(4_096, int(ctx_limit * 0.72) - min(out_headroom, ctx_limit // 4))
+        compact_threshold = min(150_000, max(6_144, usable_ctx))
+
+        if not kernel_available:
+            return ComputeAllocation("low", 0, compact_threshold)
+
+        rem_work = max(0.0, remaining_sec - self.audit_reserve_sec)
+        if rem_work <= high_sec:
+            effort = "high" if remaining_sec > 90.0 else "low"
+            return ComputeAllocation(effort, 1 if remaining_sec > 180.0 else 0, compact_threshold)
+
+        headroom = 1.0 - wns
+        est_marginal_gain = headroom * self.kernel_synergy_gain
+        net_think_value = est_marginal_gain - lambda_c * high_cost
+
+        if (wns >= self.wns_stop_threshold and open_violations == 0) or (
+            net_think_value <= 0.0 and open_violations == 0
+        ):
+            return ComputeAllocation("low", 0, compact_threshold)
+
+        if open_violations > 0 or headroom >= 0.15:
+            effort = "max" if (supports_max and open_violations >= 2 and rem_work > 900.0) else "high"
+        else:
+            effort = "medium"
+
+        ctx_rounds = max(1, (compact_threshold - self.base_prefix_tokens) // self.audit_round_tokens)
+        time_rounds = max(1, int(rem_work // (2.0 * high_sec)))
+        value_rounds = 1 if (open_violations == 0 and headroom < 0.10) else (3 if open_violations > 0 else 2)
+        max_rounds = min(3, ctx_rounds, time_rounds, value_rounds)
+
+        if ctx_limit <= 40_960:
+            max_rounds = min(max_rounds, 1)
+
+        return ComputeAllocation(effort, max_rounds, compact_threshold)

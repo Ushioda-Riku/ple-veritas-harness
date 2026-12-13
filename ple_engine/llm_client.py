@@ -29,12 +29,71 @@ IS_GEMINI = "gemini" in MODEL.lower()
 MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
 COMPACT_AT_TOKENS = int(os.environ.get("COMPACT_AT_TOKENS", "140000"))
 RETRY_WAITS = (5, 15, 30, 60, 120)
+RESULT_CHARS = 20_000
+MAX_NUDGES = 3
+WRAP_UP_SEC = 240
+WRAP_UP: dict[str, str] = {
+    "role": "user",
+    "content": "Time is almost up. Stop calling tools and write your final summary of deliverables now.",
+}
 
 CONTEXT_FULL_RE = re.compile(
     r"context.?(length|window|size|limit)|maximum context|too many tokens"
     r"|prompt is too long|maximum prompt length|exceed[^.]{0,40}(token|context)",
     re.I,
 )
+CONTEXT_FULL = CONTEXT_FULL_RE
+
+
+def resolve_reasoning_effort(model_name: str = MODEL) -> str:
+    """Resolve provider-valid default effort aligned with Harbor plan-verify/serve.py."""
+    env_eff = os.environ.get("REASONING_EFFORT", "").strip()
+    if env_eff:
+        return env_eff
+    low = model_name.lower()
+    return "max" if any(m in low for m in MAX_EFFORT_MODELS) else "high"
+
+
+def clip_tool_output(text: str, limit: int = RESULT_CHARS) -> str:
+    """Middle-truncate oversized tool outputs to preserve both header and trailing traceback."""
+    if len(text) <= limit:
+        return text
+    half = limit // 2
+    cut = len(text) - limit
+    return f"{text[:half]}\n[... {cut} characters cut ...]\n{text[-half:]}"
+
+
+def apply_nudge_step(
+    messages: list[dict[str, Any]],
+    content: str,
+    finish_reason: str | None,
+    wrap_up: bool,
+    nudges: int,
+    head: str,
+) -> tuple[bool, str, int, str]:
+    """Handle empty or length-truncated replies without appending empty assistant turns."""
+    cut = finish_reason == "length"
+    if wrap_up or (content and not cut) or nudges >= MAX_NUDGES:
+        return True, head + (content or ""), nudges, head
+    if content:
+        messages.append({"role": "assistant", "content": content})
+        head = head + content
+    nudges += 1
+    nudge_msg = (
+        "Your reply was cut off; continue where it stopped."
+        if cut
+        else "Continue, and finish with your answer."
+    )
+    messages.append({"role": "user", "content": nudge_msg})
+    return False, "", nudges, head
+
+
+def ensure_wrap_up_message(messages: list[dict[str, Any]]) -> bool:
+    """Append WRAP_UP at most once (idempotent across retries) using a fresh copy."""
+    if messages and messages[-1] == WRAP_UP:
+        return False
+    messages.append(dict(WRAP_UP))
+    return True
 UNSUPPORTED_RE = re.compile(
     r"unsupported|unrecogni[sz]ed|unknown|not supported|does not support"
     r"|not (allowed|permitted)|extra (inputs|fields)|unexpected",

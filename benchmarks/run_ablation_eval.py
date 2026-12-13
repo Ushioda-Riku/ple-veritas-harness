@@ -34,8 +34,11 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from benchmarks.ple_offline_suite import OfflineTask, get_offline_suite
+from ple_engine.post.budgeted_auditor import ContextCompactor, SufficientStatisticProjector, TokenSlices
+from ple_engine.post.cross_file_consistency import audit_cross_file_consistency
+from ple_engine.pre.constraint_ir import compile_constraint_ir
 from ple_engine.pre.deliverables import parse_deliverable_spec, run_preflight_deliverable_gate
-from ple_engine.pre.manifest import build_corpus_manifest
+from ple_engine.pre.pipeline import run_pre_pipeline
 
 THINK_RE = re.compile(r"<think>.*?</think>\s*", re.S)
 XML_TC_BLOCK_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.S)
@@ -219,12 +222,10 @@ def _build_system_prompt(variant: str) -> str:
         extra.append(
             "\n### Layer 2 — Phase A (Feasibility First) -> Phase B (Cost Minimization) & Verified Engineering Kernels:\n"
             "First find all 100% feasible candidates (every hard constraint passes -> G=1), then pick the minimum-cost "
-            "feasible option. You have `ple_engine.domains.mech_struct` (npsh_check, nist_hb135_lcc_npv, hx_lmtd_ntu, "
-            "cooling_water_flush_check, asme_ug27_cylinder, les_fire_mesh_check, asce7_22_load_combos, aisc360_h1_interaction, "
-            "roof_diaphragm_check, sdi_roof_deck_check, aci318_19_one_way_shear), `ple_engine.domains.elec_civil` "
-            "(nec_ampacity_ocpd_vd, nec_705_12_solar_busbar, short_circuit_3ph_aic, bearing_capacity, consolidation_settlement_1d, "
-            "shoring_earth_pressure, earthwork_balance, broad_crested_weir_spillway, manning_circular_pipe, solve_cpm), "
-            "and `ple_engine.main.reroute_advisor` (`ObstacleBox`, `suggest_verified_reroute`) installed in Python!"
+            "feasible option. Available Python modules:\n"
+            "- `ple_engine.main.exact_mep_router.route_orthogonal_3d`: exact 3D orthogonal pipe/duct/conduit router around AABB/OBB obstacles returning clearance-verified waypoints, total_length_m, and n_bends.\n"
+            "- `ple_engine.domains.mech_struct` & `ple_engine.domains.hardened_mech_struct`: npsh_check, nist_hb135_lcc_npv, hx_lmtd_ntu, cooling_water_flush_check, asme_ug27_cylinder, les_fire_mesh_check, asce7_22_load_combos, aisc360_h1_interaction, roof_diaphragm_check, sdi_roof_deck_check, aci318_19_one_way_shear, ashrae_hvac_coil_and_duct, asme_b31_3_thermal_expansion, aisc_360_conn_and_pm.\n"
+            "- `ple_engine.domains.elec_civil` & `ple_engine.domains.hardened_elec_civil`: nec_ampacity_ocpd_vd, nec_705_12_solar_busbar, short_circuit_3ph_aic, bearing_capacity, consolidation_settlement_1d, shoring_earth_pressure, earthwork_balance, broad_crested_weir_spillway, manning_circular_pipe, solve_cpm, motor_start_voltage_dip_check, detention_pond_and_culvert_check, retaining_wall_stability_check."
         )
     return "\n".join(extra)
 
@@ -239,6 +240,7 @@ def _run_chat_loop(
     expose_toolkit: bool,
     max_turns: int = 10,
     disable_thinking: bool = False,
+    compactor: ContextCompactor | None = None,
 ) -> tuple[str, int, int, int]:
     in_tok = 0
     out_tok = 0
@@ -246,6 +248,8 @@ def _run_chat_loop(
     last_text = ""
 
     for turn_idx in range(max_turns):
+        if compactor is not None:
+            messages[:] = compactor.fold(messages)
         kwargs: dict[str, Any] = {
             "model": model,
             "messages": messages,
@@ -324,9 +328,12 @@ def run_single_task(
         user_brief = prompt
         manifest_text = ""
         if variant != "V0_baseline_react":
-            man = build_corpus_manifest(ws)
-            manifest_text = "\n\n" + man.to_prompt_summary()
+            bundle = run_pre_pipeline(ws, prompt)
+            ir = compile_constraint_ir(bundle, max_tokens=350)
+            manifest_text = "\n\n" + ir.text
             user_brief = prompt + manifest_text
+
+        compactor = ContextCompactor(TokenSlices(ctx_limit=12288, audit_in_cap=2560)) if variant == "V3_full_veritas" else None
 
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": _build_system_prompt(variant)},
@@ -342,6 +349,7 @@ def run_single_task(
             expose_toolkit=expose_toolkit,
             max_turns=max_turns,
             disable_thinking=disable_thinking,
+            compactor=compactor,
         )
 
         # V4 Negative Result: Same-context unconstrained self-critique
@@ -370,10 +378,12 @@ def run_single_task(
             out_tok += o2
             n_tools += nt2
 
-        # V3 Full Veritas: Deterministic Pre-Flight Gate + Context-Isolated Independent Auditor
+        # V3 Full Veritas: Deterministic Pre-Flight Gate + O(1) Sufficient-Statistic Isolated Auditor
         if variant == "V3_full_veritas":
             spec = parse_deliverable_spec(prompt)
-            for rnd in range(1, 3):
+            slices = TokenSlices(ctx_limit=12288, audit_in_cap=2560)
+            projector = SufficientStatisticProjector(slices=slices)
+            for rnd in range(1, 2):
                 gate = run_preflight_deliverable_gate(spec, base_dir=ws)
                 if not gate.passed:
                     messages.append(
@@ -389,29 +399,37 @@ def run_single_task(
                         ws,
                         allow_write=True,
                         expose_toolkit=True,
-                        max_turns=4,
+                        max_turns=3,
                         disable_thinking=disable_thinking,
+                        compactor=compactor,
                     )
                     in_tok += i2
                     out_tok += o2
                     n_tools += nt2
                     continue
 
-                # Fresh zero-worker-trace Independent Auditor!
-                sol_txt = (ws / "solution.json").read_text(encoding="utf-8", errors="replace") if (ws / "solution.json").is_file() else "MISSING"
+                cons = audit_cross_file_consistency(ws)
+                proj = projector.project(
+                    workspace_dir=ws,
+                    required_files=task.required_files,
+                    failed_claims=[str(t.get("constraint_id", t.get("category"))) for t in cons.tickets[:6]],
+                )
+                if proj.used_deterministic_fallback:
+                    break
+
                 aud_msgs: list[dict[str, Any]] = [
                     {
                         "role": "system",
                         "content": (
                             "You are a Context-Isolated Independent Engineering Auditor. You have NEVER seen the worker's "
-                            "reasoning. Independently recompute the governing physics/code checks using Python (`ple_engine` "
-                            "is available) against /app/solution.json. DO NOT modify files. If ALL constraints and optimal "
-                            "cost pass, reply ONLY: PASS. Otherwise list exact defects and exact corrected values."
+                            "reasoning. Inspect the O(1) sufficient-statistic digest and recompute the governing checks "
+                            "using Python (`ple_engine` is available). DO NOT modify files. If ALL constraints and optimal "
+                            "cost pass, reply ONLY: PASS. Otherwise list exact defects and exact corrected values concisely."
                         ),
                     },
                     {
                         "role": "user",
-                        "content": f"Task:\n{prompt}{manifest_text}\n\nCurrent /app/solution.json:\n```json\n{sol_txt}\n```",
+                        "content": f"Task:\n{prompt}\n\nCompiled IR:{manifest_text}\n\nO(1) Sufficient-Statistic Digest:\n{proj.payload_text}",
                     },
                 ]
                 verdict, ai, ao, ant = _run_chat_loop(
@@ -421,20 +439,20 @@ def run_single_task(
                     ws,
                     allow_write=False,
                     expose_toolkit=True,
-                    max_turns=4,
+                    max_turns=3,
                     disable_thinking=disable_thinking,
+                    compactor=compactor,
                 )
                 in_tok += ai
                 out_tok += ao
                 n_tools += ant
-                # Never treat empty timeout/blank verdict as PASS!
                 clean_verdict = verdict.strip("*_. \r\n\t").upper()
                 if clean_verdict and clean_verdict.startswith("PASS"):
                     break
                 messages.append(
                     {
                         "role": "user",
-                        "content": f"INDEPENDENT AUDITOR REJECT (Round {rnd}):\n{verdict or 'Empty auditor reply; re-verify all constraints.'}\n\nApply targeted fix to /app/solution.json and verify with Python.",
+                        "content": f"INDEPENDENT AUDITOR REJECT (Round {rnd}):\n{(verdict or 'Empty auditor reply; re-verify all constraints.')[:1200]}\n\nApply targeted fix to /app/solution.json and verify with Python.",
                     }
                 )
                 _, ri, ro, rnt = _run_chat_loop(
@@ -444,8 +462,9 @@ def run_single_task(
                     ws,
                     allow_write=True,
                     expose_toolkit=True,
-                    max_turns=4,
+                    max_turns=3,
                     disable_thinking=disable_thinking,
+                    compactor=compactor,
                 )
                 in_tok += ri
                 out_tok += ro
@@ -478,53 +497,78 @@ def main() -> None:
     ap.add_argument("--tasks", nargs="*", default=None)
     ap.add_argument("--max-turns", type=int, default=8)
     ap.add_argument("--disable-thinking", action="store_true")
+    ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    client = openai.OpenAI(base_url=args.base_url, api_key=args.api_key, timeout=180.0)
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     suite = get_offline_suite()
     if args.tasks:
         suite = [t for t in suite if t.task_id in args.tasks]
 
+    jobs = [(variant, task) for variant in args.variants for task in suite]
+    order = {(v, t.task_id): i for i, (v, t) in enumerate(jobs)}
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def _run_one(variant: str, task: Any) -> dict[str, Any]:
+        client = openai.OpenAI(base_url=args.base_url, api_key=args.api_key, timeout=240.0)
+        try:
+            return run_single_task(
+                client,
+                args.model,
+                task,
+                variant,
+                max_turns=args.max_turns,
+                disable_thinking=args.disable_thinking,
+            )
+        except Exception as exc:
+            return {
+                "task_id": task.task_id,
+                "discipline": task.discipline,
+                "variant": variant,
+                "model": args.model,
+                "score": 0.0,
+                "p": 0.0,
+                "G": 0,
+                "O": 0.0,
+                "O_prime": 0.0,
+                "failure_reason": f"runtime_error:{type(exc).__name__}:{str(exc)[:120]}",
+                "elapsed_sec": 0.0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "tool_calls": 0,
+                "eq_cost_usd": 0.0,
+            }
+
     results: list[dict[str, Any]] = []
-    for variant in args.variants:
-        for task in suite:
-            try:
-                rec = run_single_task(
-                    client,
-                    args.model,
-                    task,
-                    variant,
-                    max_turns=args.max_turns,
-                    disable_thinking=args.disable_thinking,
-                )
-            except Exception as exc:
-                rec = {
-                    "task_id": task.task_id,
-                    "discipline": task.discipline,
-                    "variant": variant,
-                    "model": args.model,
-                    "score": 0.0,
-                    "p": 0.0,
-                    "G": 0,
-                    "O": 0.0,
-                    "O_prime": 0.0,
-                    "failure_reason": f"runtime_error:{type(exc).__name__}:{str(exc)[:120]}",
-                    "elapsed_sec": 0.0,
-                    "prompt_tokens": 0,
-                    "completion_tokens": 0,
-                    "tool_calls": 0,
-                    "eq_cost_usd": 0.0,
-                }
+    if args.workers <= 1:
+        for variant, task in jobs:
+            rec = _run_one(variant, task)
             results.append(rec)
             print(
                 f"[{variant} | {task.task_id}] score={rec['score']:.3f} G={rec['G']} "
                 f"tok={rec['prompt_tokens']}+{rec['completion_tokens']} t={rec['elapsed_sec']}s",
                 flush=True,
             )
+            out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    else:
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futs = {pool.submit(_run_one, v, t): (v, t.task_id) for v, t in jobs}
+            for fut in as_completed(futs):
+                rec = fut.result()
+                results.append(rec)
+                print(
+                    f"[{rec['variant']} | {rec['task_id']}] score={rec['score']:.3f} G={rec['G']} "
+                    f"tok={rec['prompt_tokens']}+{rec['completion_tokens']} t={rec['elapsed_sec']}s "
+                    f"({len(results)}/{len(jobs)})",
+                    flush=True,
+                )
+                ordered = sorted(results, key=lambda r: order.get((r["variant"], r["task_id"]), 9999))
+                out_path.write_text(json.dumps(ordered, indent=2), encoding="utf-8")
+        results.sort(key=lambda r: order.get((r["variant"], r["task_id"]), 9999))
 
-    out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"Saved {len(results)} records to {out_path}", flush=True)
 

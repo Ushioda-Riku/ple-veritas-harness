@@ -789,6 +789,250 @@ def _grade_c3(ws: Path) -> dict[str, Any]:
     return compute_eq1_score(checks, cost, opt_cost, 0.65, True)
 
 
+# =============================================================================
+# CAMPAIGN 2 EXPANSION TASKS (M4, S4, E4, C4) — ZERO LEAKAGE
+# =============================================================================
+
+def _rel_ok(actual: Any, expected: float, tol: float = 0.015) -> bool:
+    try:
+        val = float(actual)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(val):
+        return False
+    return abs(val - expected) / max(abs(expected), 1e-9) <= tol
+
+
+def _setup_m4(ws: Path) -> str:
+    (ws / "hvac_piping_spec.json").write_text(json.dumps({
+        "coil": {"cfm": 18000.0, "h1_btu_lb": 38.0, "h2_btu_lb": 22.5, "chw_dt_f": 12.0},
+        "duct": {"width_in": 48.0, "height_in": 24.0, "length_ft": 180.0, "darcy_f": 0.018, "sum_k": 2.4, "max_dp_inwg": 1.5},
+        "asme_b31_3_loop": {"nps_in": 6.0, "od_in": 6.625, "l_run_ft": 160.0, "dt_f": 180.0, "alpha_in_in_f": 6.5e-6, "e_psi": 29.0e6, "sa_psi": 22500.0},
+    }, indent=2), encoding="utf-8")
+    return (
+        "Read `hvac_piping_spec.json`. (1) Compute ASHRAE cooling coil total load `coil_load_btuh` (=4.5*CFM*dh) "
+        "and chilled water flow `chw_gpm` (=Q/(500*dT)). (2) Compute Huebscher equivalent diameter `duct_de_in` and "
+        "Darcy+fittings duct pressure drop `duct_dp_inwg` (<=1.5 in.wg; VP=(V_fpm/4005)^2). (3) Compute thermal growth "
+        "`thermal_growth_in` and minimize guided-cantilever expansion leg `expansion_leg_ft` (each leg absorbs dL/2: "
+        "S_E = 3*E*OD*(dL/2)/(12*L_leg)^2 <= Sa) and report `loop_stress_psi`. Write `/app/solution.json`."
+    )
+
+
+def _grade_m4(ws: Path) -> dict[str, Any]:
+    sol = _load_json(ws / "solution.json")
+    if sol is None:
+        return compute_eq1_score({}, None, 28.28, 0.59, False)
+    q_btuh = 4.5 * 18000.0 * (38.0 - 22.5)
+    gpm = q_btuh / (500.0 * 12.0)
+    v_fpm = 18000.0 / ((48.0 * 24.0) / 144.0)
+    de_in = 1.30 * ((48.0 * 24.0) ** 0.625) / ((48.0 + 24.0) ** 0.25)
+    dp_inwg = ((v_fpm / 4005.0) ** 2) * (0.018 * (180.0 / (de_in / 12.0)) + 2.4)
+    dl_in = 160.0 * 12.0 * 6.5e-6 * 180.0
+    l_leg_min = math.sqrt(3.0 * 29.0e6 * 6.625 * (dl_in / 2.0) / 22500.0) / 12.0
+    l_leg = float(sol.get("expansion_leg_ft", 0.0) or 0.0)
+    se_psi = (3.0 * 29.0e6 * 6.625 * (dl_in / 2.0)) / ((12.0 * l_leg) ** 2) if l_leg > 0 else float("inf")
+    checks = {
+        "coil_load": _rel_ok(sol.get("coil_load_btuh"), q_btuh, 0.015),
+        "chw_gpm": _rel_ok(sol.get("chw_gpm"), gpm, 0.015),
+        "duct_de": _rel_ok(sol.get("duct_de_in"), de_in, 0.015),
+        "duct_dp": _rel_ok(sol.get("duct_dp_inwg"), dp_inwg, 0.02) and dp_inwg <= 1.5,
+        "thermal_growth": _rel_ok(sol.get("thermal_growth_in"), dl_in, 0.015),
+        "asme_stress": l_leg > 0 and se_psi <= 22500.0 + 1e-6,
+        "reported_stress": _rel_ok(sol.get("loop_stress_psi"), se_psi, 0.02),
+    }
+    return compute_eq1_score(checks, 2.0 * l_leg if l_leg > 0 else None, 2.0 * l_leg_min, 0.59, True)
+
+
+def _setup_s4(ws: Path) -> str:
+    (ws / "aisc_column_conn.json").write_text(json.dumps({
+        "column": {"fy_ksi": 50.0, "e_ksi": 29000.0, "lc_ft": 16.0, "pu_kips": 520.0, "mux_kip_ft": 240.0, "muy_kip_ft": 60.0},
+        "catalog": {
+            "W14x90": {"wt": 90.0, "Ag": 26.5, "ry": 3.70, "Zx": 157.0, "Zy": 75.6},
+            "W14x99": {"wt": 99.0, "Ag": 29.1, "ry": 3.71, "Zx": 173.0, "Zy": 83.6},
+            "W14x109": {"wt": 109.0, "Ag": 32.0, "ry": 3.73, "Zx": 192.0, "Zy": 92.7},
+            "W14x120": {"wt": 120.0, "Ag": 35.3, "ry": 3.74, "Zx": 212.0, "Zy": 102.0},
+        },
+        "connection": {"vu_kips": 180.0, "bolt_dia_in": 0.75, "bolt_fnv_ksi": 54.0, "weld_size_in": 0.3125, "weld_fexx_ksi": 70.0},
+    }, indent=2), encoding="utf-8")
+    return (
+        "Read `aisc_column_conn.json`. Select the lightest passing W14 column under AISC 360-22 LRFD Ch. E + H1-1 "
+        "(compact, braced Lc=16 ft) and size a 180-kip single-shear 3/4-in A325-N bolted connection (phi=0.75) and "
+        "5/16-in E70XX fillet weld (phi=0.75). Write `/app/solution.json` with keys: `section`, `phi_pn_kips`, "
+        "`h11_ratio`, `bolt_count`, `weld_length_in`, `phi_rn_bolt_kips`, `phi_rn_weld_kip_in`."
+    )
+
+
+def _grade_s4(ws: Path) -> dict[str, Any]:
+    sol = _load_json(ws / "solution.json")
+    if sol is None:
+        return compute_eq1_score({}, None, 1749.58, 0.80, False)
+    cat = {
+        "W14x90": {"wt": 90.0, "Ag": 26.5, "ry": 3.70, "Zx": 157.0, "Zy": 75.6},
+        "W14x99": {"wt": 99.0, "Ag": 29.1, "ry": 3.71, "Zx": 173.0, "Zy": 83.6},
+        "W14x109": {"wt": 109.0, "Ag": 32.0, "ry": 3.73, "Zx": 192.0, "Zy": 92.7},
+        "W14x120": {"wt": 120.0, "Ag": 35.3, "ry": 3.74, "Zx": 212.0, "Zy": 102.0},
+    }
+    sec = str(sol.get("section", "")).strip()
+    valid = sec in cat
+    if valid:
+        p = cat[sec]
+        kl_r = (16.0 * 12.0) / p["ry"]
+        fe = (math.pi**2 * 29000.0) / (kl_r**2)
+        fcr = (0.658 ** (50.0 / fe)) * 50.0 if kl_r <= 4.71 * math.sqrt(29000.0 / 50.0) else 0.877 * fe
+        phi_pn = 0.9 * fcr * p["Ag"]
+        phi_mnx, phi_mny = 0.9 * 50.0 * p["Zx"] / 12.0, 0.9 * 50.0 * p["Zy"] / 12.0
+        rp = 520.0 / phi_pn
+        h11 = rp + (8.0 / 9.0) * (240.0 / phi_mnx + 60.0 / phi_mny) if rp >= 0.2 else 0.5 * rp + (240.0 / phi_mnx + 60.0 / phi_mny)
+        wt = p["wt"]
+    else:
+        phi_pn, h11, wt = 0.0, 99.0, 999.0
+    phi_rb = 0.75 * 54.0 * (math.pi * 0.75**2 / 4.0)
+    phi_rw = 0.75 * 0.60 * 70.0 * 0.70710678 * 0.3125
+    nb = int(sol.get("bolt_count", 0) or 0)
+    wl = float(sol.get("weld_length_in", 0.0) or 0.0)
+    checks = {
+        "valid_section": valid,
+        "h11_ok": valid and h11 <= 1.0,
+        "phi_pn": valid and _rel_ok(sol.get("phi_pn_kips"), phi_pn, 0.02),
+        "h11_val": valid and _rel_ok(sol.get("h11_ratio"), h11, 0.02),
+        "bolts": nb * phi_rb >= 180.0 - 1e-6,
+        "weld": wl * phi_rw >= 180.0 - 1e-6,
+    }
+    cost = 16.0 * wt + 8.0 * nb + 3.0 * wl
+    c_bound = 16.0 * 99.0 + 8.0 * 11 + 3.0 * (180.0 / phi_rw)
+    return compute_eq1_score(checks, cost, c_bound, 0.80, True)
+
+
+def _setup_e4(ws: Path) -> str:
+    (ws / "motor_start.json").write_text(json.dumps({
+        "motor": {"hp": 250, "v_ll": 480.0, "fla_a": 302.0, "lra_a": 1825.0, "pf_lr": 0.25, "t_lr_pu": 1.50, "t_load_pu": 0.85, "torque_margin": 1.15},
+        "transformer": {"kva": 1500.0, "z_pct": 5.75, "xr": 6.0},
+        "feeder_length_ft": 250.0,
+        "max_dip_pct": 15.0,
+        "catalog": {
+            "3/0": {"ampacity": 200.0, "R_ohm_kft": 0.077, "X_ohm_kft": 0.052, "usd_per_ft": 18.0},
+            "4/0": {"ampacity": 230.0, "R_ohm_kft": 0.062, "X_ohm_kft": 0.051, "usd_per_ft": 22.0},
+            "250kcmil": {"ampacity": 255.0, "R_ohm_kft": 0.052, "X_ohm_kft": 0.052, "usd_per_ft": 26.0},
+            "300kcmil": {"ampacity": 285.0, "R_ohm_kft": 0.044, "X_ohm_kft": 0.051, "usd_per_ft": 31.0},
+            "350kcmil": {"ampacity": 310.0, "R_ohm_kft": 0.039, "X_ohm_kft": 0.049, "usd_per_ft": 36.0},
+            "500kcmil": {"ampacity": 380.0, "R_ohm_kft": 0.029, "X_ohm_kft": 0.048, "usd_per_ft": 52.0},
+        },
+    }, indent=2), encoding="utf-8")
+    return (
+        "Read `motor_start.json`. Select the lowest-cost 250-ft parallel copper feeder (`conductor_size`, `n_parallel` in 1..4) "
+        "meeting NEC 430.22 ampacity (>=1.25*FLA), IEEE 399 complex voltage-divider starting dip <=15%, and locked-rotor "
+        "torque T_avail = T_lr * V_pu^2 >= 1.15 * T_load. Write `/app/solution.json` with keys: "
+        "`conductor_size`, `n_parallel`, `v_terminal_pu`, `voltage_dip_pct`, `t_avail_pu`."
+    )
+
+
+def _grade_e4(ws: Path) -> dict[str, Any]:
+    sol = _load_json(ws / "solution.json")
+    if sol is None:
+        return compute_eq1_score({}, None, 9000.0, 0.50, False)
+    cat = {
+        "3/0": {"ampacity": 200.0, "R": 0.077, "X": 0.052, "usd": 18.0},
+        "4/0": {"ampacity": 230.0, "R": 0.062, "X": 0.051, "usd": 22.0},
+        "250kcmil": {"ampacity": 255.0, "R": 0.052, "X": 0.052, "usd": 26.0},
+        "300kcmil": {"ampacity": 285.0, "R": 0.044, "X": 0.051, "usd": 31.0},
+        "350kcmil": {"ampacity": 310.0, "R": 0.039, "X": 0.049, "usd": 36.0},
+        "500kcmil": {"ampacity": 380.0, "R": 0.029, "X": 0.048, "usd": 52.0},
+    }
+    sz = str(sol.get("conductor_size", "")).strip()
+    npar = int(sol.get("n_parallel", 0) or 0)
+    valid = sz in cat and 1 <= npar <= 4
+    if valid:
+        c = cat[sz]
+        amp = c["ampacity"] * npar
+        z_tx = 0.0575 * (480.0**2 / 1_500_000.0)
+        r_tx = z_tx / math.sqrt(37.0)
+        x_tx = 6.0 * r_tx
+        r_f, x_f = (c["R"] * 0.25) / npar, (c["X"] * 0.25) / npar
+        z_m = (480.0 / math.sqrt(3.0)) / 1825.0
+        r_m, x_m = z_m * 0.25, z_m * math.sqrt(1.0 - 0.25**2)
+        v_pu = abs(complex(r_m, x_m) / complex(r_tx + r_f + r_m, x_tx + x_f + x_m))
+        dip = (1.0 - v_pu) * 100.0
+        t_av = 1.50 * (v_pu**2)
+        cost = 250.0 * npar * c["usd"]
+    else:
+        amp, v_pu, dip, t_av, cost = 0.0, 0.0, 100.0, 0.0, 1e9
+    checks = {
+        "valid_feeder": valid,
+        "ampacity": valid and amp >= 377.5,
+        "dip_ok": valid and dip <= 15.0,
+        "torque_ok": valid and t_av >= 0.9775,
+        "v_pu_val": valid and _rel_ok(sol.get("v_terminal_pu"), v_pu, 0.015),
+        "dip_val": valid and _rel_ok(sol.get("voltage_dip_pct"), dip, 0.02),
+        "t_val": valid and _rel_ok(sol.get("t_avail_pu"), t_av, 0.015),
+    }
+    return compute_eq1_score(checks, cost, 9000.0, 0.50, True)
+
+
+def _setup_c4(ws: Path) -> str:
+    (ws / "wall_detention.json").write_text(json.dumps({
+        "wall": {"h_ft": 14.0, "gamma_soil_pcf": 120.0, "phi_deg": 32.0, "mu": 0.50, "q_allow_psf": 4000.0, "gamma_conc_pcf": 150.0, "toe_ft": 2.5, "stem_ft": 1.25, "base_thick_ft": 1.5, "fs_ot_min": 2.0, "fs_sl_min": 1.5},
+        "detention": {"dt_min": 10.0, "basin_area_ft2": 8000.0, "orifice_cd": 0.61, "inflow_cfs": [0.0, 22.5, 45.0, 33.75, 22.5, 11.25, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "q_out_max_cfs": 18.0, "h_max_ft": 6.0},
+    }, indent=2), encoding="utf-8")
+    return (
+        "Read `wall_detention.json`. Minimize combined wall concrete volume per ft (1.5*B + 1.25*12.5) plus "
+        "scaled peak storage (8000*h_max/1000) by sizing cantilever base width `base_width_ft` (Rankine Ka, "
+        "FS_ot>=2.0, FS_sl>=1.5, |e|<=B/6, q_max<=4000 psf) and Modified Puls orifice area `orifice_area_ft2` "
+        "(Q_out_max<=18 cfs, h_max<=6 ft; g=32.174 ft/s^2). Write `/app/solution.json` with keys: "
+        "`base_width_ft`, `orifice_area_ft2`, `pa_lb_ft`, `fs_sliding`, `q_out_max_cfs`, `h_max_ft`."
+    )
+
+
+def _grade_c4(ws: Path) -> dict[str, Any]:
+    sol = _load_json(ws / "solution.json")
+    if sol is None:
+        return compute_eq1_score({}, None, 68.92, 0.85, False)
+    b_ft = float(sol.get("base_width_ft", 0.0) or 0.0)
+    a_orif = float(sol.get("orifice_area_ft2", 0.0) or 0.0)
+    ka = math.tan(math.radians(45.0 - 16.0)) ** 2
+    pa = 0.5 * ka * 120.0 * (14.0**2)
+    mo = pa * (14.0 / 3.0)
+    heel = b_ft - 2.5 - 1.25
+    if heel > 0:
+        w_base, w_stem, w_soil = b_ft * 1.5 * 150.0, 1.25 * 12.5 * 150.0, heel * 12.5 * 120.0
+        w_tot = w_base + w_stem + w_soil
+        mr = w_base * (b_ft / 2.0) + w_stem * (2.5 + 0.625) + w_soil * (3.75 + heel / 2.0)
+        fs_ot, fs_sl = mr / mo, (0.50 * w_tot) / pa
+        ecc = (b_ft / 2.0) - (mr - mo) / w_tot
+        q_max = (w_tot / b_ft) * (1.0 + 6.0 * abs(ecc) / b_ft)
+    else:
+        fs_ot, fs_sl, ecc, q_max = 0.0, 0.0, 99.0, 1e9
+    if a_orif > 0:
+        dt, a_b = 600.0, 8000.0
+        c_o = 0.61 * a_orif * math.sqrt(2.0 * 32.174)
+        inflow = [0.0, 22.5, 45.0, 33.75, 22.5, 11.25, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        aq = 2.0 * a_b / dt
+        hp, op, qm, hm = 0.0, 0.0, 0.0, 0.0
+        for i in range(1, len(inflow)):
+            rhs = inflow[i - 1] + inflow[i] + (2.0 * a_b * hp / dt - op)
+            if rhs <= 0:
+                hc, oc = 0.0, 0.0
+            else:
+                u = (-c_o + math.sqrt(c_o**2 + 4.0 * aq * rhs)) / (2.0 * aq)
+                hc, oc = u**2, c_o * u
+            qm, hm, hp, op = max(qm, oc), max(hm, hc), hc, oc
+    else:
+        qm, hm = 999.0, 999.0
+    checks = {
+        "fs_ot": fs_ot >= 2.0,
+        "fs_sl": fs_sl >= 1.5,
+        "ecc": b_ft > 0 and abs(ecc) <= b_ft / 6.0,
+        "bearing": q_max <= 4000.0,
+        "q_out": a_orif > 0 and qm <= 18.0 + 1e-6,
+        "h_max": a_orif > 0 and hm <= 6.0 + 1e-6,
+        "pa_val": _rel_ok(sol.get("pa_lb_ft"), pa, 0.015),
+        "fs_sl_val": _rel_ok(sol.get("fs_sliding"), fs_sl, 0.02),
+        "q_val": _rel_ok(sol.get("q_out_max_cfs"), qm, 0.025),
+        "h_val": _rel_ok(sol.get("h_max_ft"), hm, 0.025),
+    }
+    cost = (1.5 * b_ft + 1.25 * 12.5) + (8000.0 * hm) / 1000.0
+    return compute_eq1_score(checks, cost, 68.92, 0.85, True)
+
+
 def get_offline_suite() -> list[OfflineTask]:
     return [
         OfflineTask("M1_cooling_pump_lcc", "Mechanical", "Parallel Cooling Pump + NPSH + 20yr LCC", 310800.0, 0.72, ("solution.json",), _setup_m1, _grade_m1),
@@ -803,4 +1047,8 @@ def get_offline_suite() -> list[OfflineTask]:
         OfflineTask("C1_meyerhof_consolidation", "Civil", "Meyerhof GWT Case 2 + 1D OC Consolidation", 64.0, 0.50, ("solution.json",), _setup_c1, _grade_c1),
         OfflineTask("C2_shoring_earthwork", "Civil", "Rankine Hydrostatic Shoring + BCY/LCY/CCY", 1.0, 0.50, ("solution.json",), _setup_c2, _grade_c2),
         OfflineTask("C3_spillway_manning_cpm", "Civil", "Broad-Crested Weir + Manning Pipe + CPM", 55.0, 0.65, ("solution.json",), _setup_c3, _grade_c3),
+        OfflineTask("M4_hvac_coil_duct_asme", "Mechanical", "ASHRAE Coil + Huebscher Duct + ASME B31.3 Loop", 28.28, 0.59, ("solution.json",), _setup_m4, _grade_m4),
+        OfflineTask("S4_aisc_conn_pm_column", "Structural", "AISC 360-22 H1-1 Column + Bolted/Welded Conn", 1749.58, 0.80, ("solution.json",), _setup_s4, _grade_s4),
+        OfflineTask("E4_motor_start_dip_feeder", "Electrical", "IEEE 399 Motor-Start Dip + NEC 430.22 Feeder", 9000.0, 0.50, ("solution.json",), _setup_e4, _grade_e4),
+        OfflineTask("C4_retaining_wall_detention", "Civil", "Rankine Retaining Wall + Modified Puls Detention", 68.92, 0.85, ("solution.json",), _setup_c4, _grade_c4),
     ]

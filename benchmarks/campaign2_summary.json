@@ -1,0 +1,1870 @@
+{
+  "shared_12": [
+    "C1_meyerhof_consolidation",
+    "C2_shoring_earthwork",
+    "C3_spillway_manning_cpm",
+    "E1_nec_feeder_800a",
+    "E2_solar_busbar_aic",
+    "E3_multi_feeder_opt",
+    "M1_cooling_pump_lcc",
+    "M2_hx_flush_vessel",
+    "M3_fire_les_reroute",
+    "S1_aisc_beam_column",
+    "S2_diaphragm_sdi_deck",
+    "S3_aci_slab_shear"
+  ],
+  "holdout_4": [
+    "C4_retaining_wall_detention",
+    "E4_motor_start_dip_feeder",
+    "M4_hvac_coil_duct_asme",
+    "S4_aisc_conn_pm_column"
+  ],
+  "thinking": {
+    "shared12_c1": {
+      "V0_baseline_react": {
+        "n": 12,
+        "mean_score_pct": 37.14,
+        "std_score_pct": 44.8,
+        "g_pass_count": 4,
+        "g_pass_pct": 33.3,
+        "zero_count": 5,
+        "zero_pct": 41.7,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0498,
+        "mean_prompt_tokens": 6220,
+        "mean_completion_tokens": 2442
+      },
+      "V1_preprocess_manifest": {
+        "n": 12,
+        "mean_score_pct": 37.14,
+        "std_score_pct": 44.8,
+        "g_pass_count": 4,
+        "g_pass_pct": 33.3,
+        "zero_count": 5,
+        "zero_pct": 41.7,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0498,
+        "mean_prompt_tokens": 5742,
+        "mean_completion_tokens": 2540
+      },
+      "V2_veritas_toolkit": {
+        "n": 12,
+        "mean_score_pct": 84.36,
+        "std_score_pct": 33.91,
+        "g_pass_count": 10,
+        "g_pass_pct": 83.3,
+        "zero_count": 1,
+        "zero_pct": 8.3,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0772,
+        "mean_prompt_tokens": 17252,
+        "mean_completion_tokens": 2271
+      },
+      "V3_full_veritas": {
+        "n": 12,
+        "mean_score_pct": 48.81,
+        "std_score_pct": 51.13,
+        "g_pass_count": 6,
+        "g_pass_pct": 50.0,
+        "zero_count": 6,
+        "zero_pct": 50.0,
+        "ctx_overflow_count": 6,
+        "mean_cost_usd": 0.129,
+        "mean_prompt_tokens": 29411,
+        "mean_completion_tokens": 3675
+      }
+    },
+    "shared12_c2": {
+      "V0_baseline_react": {
+        "n": 12,
+        "mean_score_pct": 30.36,
+        "std_score_pct": 40.92,
+        "g_pass_count": 3,
+        "g_pass_pct": 25.0,
+        "zero_count": 6,
+        "zero_pct": 50.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0569,
+        "mean_prompt_tokens": 6895,
+        "mean_completion_tokens": 2833
+      },
+      "V1_preprocess_manifest": {
+        "n": 12,
+        "mean_score_pct": 33.25,
+        "std_score_pct": 39.07,
+        "g_pass_count": 3,
+        "g_pass_pct": 25.0,
+        "zero_count": 4,
+        "zero_pct": 33.3,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0666,
+        "mean_prompt_tokens": 10718,
+        "mean_completion_tokens": 2790
+      },
+      "V2_veritas_toolkit": {
+        "n": 12,
+        "mean_score_pct": 91.67,
+        "std_score_pct": 28.87,
+        "g_pass_count": 11,
+        "g_pass_pct": 91.7,
+        "zero_count": 1,
+        "zero_pct": 8.3,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.078,
+        "mean_prompt_tokens": 21177,
+        "mean_completion_tokens": 1545
+      },
+      "V3_full_veritas": {
+        "n": 12,
+        "mean_score_pct": 85.56,
+        "std_score_pct": 34.21,
+        "g_pass_count": 10,
+        "g_pass_pct": 83.3,
+        "zero_count": 1,
+        "zero_pct": 8.3,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.1778,
+        "mean_prompt_tokens": 42480,
+        "mean_completion_tokens": 4671
+      }
+    },
+    "shared12_paired_c2_vs_c1": {
+      "V0_baseline_react": {
+        "n_paired": 12,
+        "before_mean_pct": 37.14,
+        "after_mean_pct": 30.36,
+        "delta_pts": -6.78,
+        "boot_ci95": [
+          -19.22,
+          0.0
+        ],
+        "boot_p": 0.2242,
+        "wilcoxon_p": 0.5,
+        "rank_biserial_r": -1.0,
+        "mcnemar_n10": 0,
+        "mcnemar_n01": 1,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 20.0,
+            "after": 20.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 32.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 13.33,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          }
+        }
+      },
+      "V1_preprocess_manifest": {
+        "n_paired": 12,
+        "before_mean_pct": 37.14,
+        "after_mean_pct": 33.25,
+        "delta_pts": -3.89,
+        "boot_ci95": [
+          -25.0,
+          8.89
+        ],
+        "boot_p": 0.7988,
+        "wilcoxon_p": 1.0,
+        "rank_biserial_r": 0.0,
+        "mcnemar_n10": 0,
+        "mcnemar_n01": 1,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 20.0,
+            "after": 20.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 13.33,
+            "after": 13.33,
+            "before_G": 0,
+            "after_G": 0
+          }
+        }
+      },
+      "V2_veritas_toolkit": {
+        "n_paired": 12,
+        "before_mean_pct": 84.36,
+        "after_mean_pct": 91.67,
+        "delta_pts": 7.3,
+        "boot_ci95": [
+          0.0,
+          20.71
+        ],
+        "boot_p": 0.234,
+        "wilcoxon_p": 0.5,
+        "rank_biserial_r": 1.0,
+        "mcnemar_n10": 1,
+        "mcnemar_n01": 0,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 26.67,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C2_shoring_earthwork": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E2_solar_busbar_aic": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "S3_aci_slab_shear": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          }
+        }
+      },
+      "V3_full_veritas": {
+        "n_paired": 12,
+        "before_mean_pct": 48.81,
+        "after_mean_pct": 85.56,
+        "delta_pts": 36.75,
+        "boot_ci95": [
+          4.45,
+          67.86
+        ],
+        "boot_p": 0.0324,
+        "wilcoxon_p": 0.0469,
+        "rank_biserial_r": 0.857,
+        "mcnemar_n10": 5,
+        "mcnemar_n01": 1,
+        "mcnemar_p": 0.21875,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C2_shoring_earthwork": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E2_solar_busbar_aic": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 100.0,
+            "after": 26.67,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S3_aci_slab_shear": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          }
+        }
+      }
+    },
+    "full16_c2": {
+      "V0_baseline_react": {
+        "n": 16,
+        "mean_score_pct": 37.06,
+        "std_score_pct": 43.45,
+        "g_pass_count": 5,
+        "g_pass_pct": 31.2,
+        "zero_count": 7,
+        "zero_pct": 43.8,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0603,
+        "mean_prompt_tokens": 7816,
+        "mean_completion_tokens": 2904
+      },
+      "V1_preprocess_manifest": {
+        "n": 16,
+        "mean_score_pct": 38.87,
+        "std_score_pct": 41.96,
+        "g_pass_count": 5,
+        "g_pass_pct": 31.2,
+        "zero_count": 5,
+        "zero_pct": 31.2,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0726,
+        "mean_prompt_tokens": 11744,
+        "mean_completion_tokens": 3031
+      },
+      "V2_veritas_toolkit": {
+        "n": 16,
+        "mean_score_pct": 83.39,
+        "std_score_pct": 36.43,
+        "g_pass_count": 13,
+        "g_pass_pct": 81.2,
+        "zero_count": 2,
+        "zero_pct": 12.5,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0902,
+        "mean_prompt_tokens": 23156,
+        "mean_completion_tokens": 2053
+      },
+      "V3_full_veritas": {
+        "n": 16,
+        "mean_score_pct": 75.02,
+        "std_score_pct": 38.71,
+        "g_pass_count": 11,
+        "g_pass_pct": 68.8,
+        "zero_count": 1,
+        "zero_pct": 6.2,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.1854,
+        "mean_prompt_tokens": 42278,
+        "mean_completion_tokens": 5276
+      }
+    },
+    "holdout4_c2": {
+      "V0_baseline_react": {
+        "n": 4,
+        "mean_score_pct": 57.14,
+        "std_score_pct": 50.84,
+        "g_pass_count": 2,
+        "g_pass_pct": 50.0,
+        "zero_count": 1,
+        "zero_pct": 25.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0706,
+        "mean_prompt_tokens": 10580,
+        "mean_completion_tokens": 3114
+      },
+      "V1_preprocess_manifest": {
+        "n": 4,
+        "mean_score_pct": 55.72,
+        "std_score_pct": 51.98,
+        "g_pass_count": 2,
+        "g_pass_pct": 50.0,
+        "zero_count": 1,
+        "zero_pct": 25.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0907,
+        "mean_prompt_tokens": 14823,
+        "mean_completion_tokens": 3756
+      },
+      "V2_veritas_toolkit": {
+        "n": 4,
+        "mean_score_pct": 58.56,
+        "std_score_pct": 49.83,
+        "g_pass_count": 2,
+        "g_pass_pct": 50.0,
+        "zero_count": 1,
+        "zero_pct": 25.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.1268,
+        "mean_prompt_tokens": 29091,
+        "mean_completion_tokens": 3575
+      },
+      "V3_full_veritas": {
+        "n": 4,
+        "mean_score_pct": 43.43,
+        "std_score_pct": 37.79,
+        "g_pass_count": 1,
+        "g_pass_pct": 25.0,
+        "zero_count": 0,
+        "zero_pct": 0.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.2082,
+        "mean_prompt_tokens": 41674,
+        "mean_completion_tokens": 7089
+      }
+    },
+    "full16_paired_vs_v0": {
+      "V1_preprocess_manifest": {
+        "n_paired": 16,
+        "before_mean_pct": 37.06,
+        "after_mean_pct": 38.87,
+        "delta_pts": 1.81,
+        "boot_ci95": [
+          -19.47,
+          20.94
+        ],
+        "boot_p": 0.8444,
+        "wilcoxon_p": 0.8906,
+        "rank_biserial_r": 0.071,
+        "mcnemar_n10": 2,
+        "mcnemar_n01": 2,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 20.0,
+            "after": 20.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C4_retaining_wall_detention": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "E4_motor_start_dip_feeder": {
+            "before": 100.0,
+            "after": 22.86,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 32.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "M4_hvac_coil_duct_asme": {
+            "before": 28.57,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 13.33,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S4_aisc_conn_pm_column": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          }
+        }
+      },
+      "V2_veritas_toolkit": {
+        "n_paired": 16,
+        "before_mean_pct": 37.06,
+        "after_mean_pct": 83.39,
+        "delta_pts": 46.33,
+        "boot_ci95": [
+          21.01,
+          70.83
+        ],
+        "boot_p": 0.0002,
+        "wilcoxon_p": 0.0034,
+        "rank_biserial_r": 0.897,
+        "mcnemar_n10": 9,
+        "mcnemar_n01": 1,
+        "mcnemar_p": 0.02148,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C2_shoring_earthwork": {
+            "before": 20.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C4_retaining_wall_detention": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E4_motor_start_dip_feeder": {
+            "before": 100.0,
+            "after": 34.29,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 32.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "M4_hvac_coil_duct_asme": {
+            "before": 28.57,
+            "after": 99.95,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S4_aisc_conn_pm_column": {
+            "before": 100.0,
+            "after": 99.99,
+            "before_G": 1,
+            "after_G": 1
+          }
+        }
+      },
+      "V3_full_veritas": {
+        "n_paired": 16,
+        "before_mean_pct": 37.06,
+        "after_mean_pct": 75.02,
+        "delta_pts": 37.97,
+        "boot_ci95": [
+          12.07,
+          63.5
+        ],
+        "boot_p": 0.0044,
+        "wilcoxon_p": 0.0137,
+        "rank_biserial_r": 0.818,
+        "mcnemar_n10": 7,
+        "mcnemar_n01": 1,
+        "mcnemar_p": 0.07031,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C2_shoring_earthwork": {
+            "before": 20.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C4_retaining_wall_detention": {
+            "before": 0.0,
+            "after": 28.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E4_motor_start_dip_feeder": {
+            "before": 100.0,
+            "after": 22.86,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 32.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "M4_hvac_coil_duct_asme": {
+            "before": 28.57,
+            "after": 22.86,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S4_aisc_conn_pm_column": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          }
+        }
+      }
+    }
+  },
+  "fast": {
+    "shared12_c1": {
+      "V0_baseline_react": {
+        "n": 12,
+        "mean_score_pct": 44.37,
+        "std_score_pct": 47.52,
+        "g_pass_count": 5,
+        "g_pass_pct": 41.7,
+        "zero_count": 5,
+        "zero_pct": 41.7,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.0737,
+        "mean_prompt_tokens": 13349,
+        "mean_completion_tokens": 2792
+      },
+      "V1_preprocess_manifest": {
+        "n": 12,
+        "mean_score_pct": 22.22,
+        "std_score_pct": 37.75,
+        "g_pass_count": 2,
+        "g_pass_pct": 16.7,
+        "zero_count": 7,
+        "zero_pct": 58.3,
+        "ctx_overflow_count": 4,
+        "mean_cost_usd": 0.053,
+        "mean_prompt_tokens": 11146,
+        "mean_completion_tokens": 1696
+      },
+      "V2_veritas_toolkit": {
+        "n": 12,
+        "mean_score_pct": 53.06,
+        "std_score_pct": 49.57,
+        "g_pass_count": 6,
+        "g_pass_pct": 50.0,
+        "zero_count": 4,
+        "zero_pct": 33.3,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0809,
+        "mean_prompt_tokens": 21435,
+        "mean_completion_tokens": 1705
+      },
+      "V3_full_veritas": {
+        "n": 12,
+        "mean_score_pct": 51.31,
+        "std_score_pct": 49.23,
+        "g_pass_count": 6,
+        "g_pass_pct": 50.0,
+        "zero_count": 5,
+        "zero_pct": 41.7,
+        "ctx_overflow_count": 5,
+        "mean_cost_usd": 0.1554,
+        "mean_prompt_tokens": 43215,
+        "mean_completion_tokens": 2865
+      }
+    },
+    "shared12_c2": {
+      "V0_baseline_react": {
+        "n": 12,
+        "mean_score_pct": 26.03,
+        "std_score_pct": 42.56,
+        "g_pass_count": 3,
+        "g_pass_pct": 25.0,
+        "zero_count": 8,
+        "zero_pct": 66.7,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.0778,
+        "mean_prompt_tokens": 13931,
+        "mean_completion_tokens": 2976
+      },
+      "V1_preprocess_manifest": {
+        "n": 12,
+        "mean_score_pct": 38.25,
+        "std_score_pct": 44.32,
+        "g_pass_count": 4,
+        "g_pass_pct": 33.3,
+        "zero_count": 5,
+        "zero_pct": 41.7,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0974,
+        "mean_prompt_tokens": 18424,
+        "mean_completion_tokens": 3528
+      },
+      "V2_veritas_toolkit": {
+        "n": 12,
+        "mean_score_pct": 43.89,
+        "std_score_pct": 50.09,
+        "g_pass_count": 5,
+        "g_pass_pct": 41.7,
+        "zero_count": 6,
+        "zero_pct": 50.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0873,
+        "mean_prompt_tokens": 24540,
+        "mean_completion_tokens": 1555
+      },
+      "V3_full_veritas": {
+        "n": 12,
+        "mean_score_pct": 84.36,
+        "std_score_pct": 33.91,
+        "g_pass_count": 10,
+        "g_pass_pct": 83.3,
+        "zero_count": 1,
+        "zero_pct": 8.3,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.1691,
+        "mean_prompt_tokens": 40631,
+        "mean_completion_tokens": 4397
+      }
+    },
+    "shared12_paired_c2_vs_c1": {
+      "V0_baseline_react": {
+        "n_paired": 12,
+        "before_mean_pct": 44.37,
+        "after_mean_pct": 26.03,
+        "delta_pts": -18.33,
+        "boot_ci95": [
+          -41.67,
+          0.0
+        ],
+        "boot_p": 0.0622,
+        "wilcoxon_p": 0.25,
+        "rank_biserial_r": -1.0,
+        "mcnemar_n10": 0,
+        "mcnemar_n01": 2,
+        "mcnemar_p": 0.5,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 20.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          }
+        }
+      },
+      "V1_preprocess_manifest": {
+        "n_paired": 12,
+        "before_mean_pct": 22.22,
+        "after_mean_pct": 38.25,
+        "delta_pts": 16.03,
+        "boot_ci95": [
+          0.56,
+          35.95
+        ],
+        "boot_p": 0.0326,
+        "wilcoxon_p": 0.125,
+        "rank_biserial_r": 0.867,
+        "mcnemar_n10": 2,
+        "mcnemar_n01": 0,
+        "mcnemar_p": 0.5,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 0.0,
+            "after": 20.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 26.67,
+            "after": 85.71,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 13.33,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          }
+        }
+      },
+      "V2_veritas_toolkit": {
+        "n_paired": 12,
+        "before_mean_pct": 53.06,
+        "after_mean_pct": 43.89,
+        "delta_pts": -9.17,
+        "boot_ci95": [
+          -50.0,
+          33.33
+        ],
+        "boot_p": 0.666,
+        "wilcoxon_p": 0.7656,
+        "rank_biserial_r": -0.167,
+        "mcnemar_n10": 3,
+        "mcnemar_n01": 4,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C2_shoring_earthwork": {
+            "before": 10.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 26.67,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 100.0,
+            "after": 26.67,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          }
+        }
+      },
+      "V3_full_veritas": {
+        "n_paired": 12,
+        "before_mean_pct": 51.31,
+        "after_mean_pct": 84.36,
+        "delta_pts": 33.06,
+        "boot_ci95": [
+          10.56,
+          58.33
+        ],
+        "boot_p": 0.0028,
+        "wilcoxon_p": 0.0625,
+        "rank_biserial_r": 1.0,
+        "mcnemar_n10": 4,
+        "mcnemar_n01": 0,
+        "mcnemar_p": 0.125,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E2_solar_busbar_aic": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "E3_multi_feeder_opt": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 30.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S1_aisc_beam_column": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          }
+        }
+      }
+    },
+    "full16_c2": {
+      "V0_baseline_react": {
+        "n": 16,
+        "mean_score_pct": 28.93,
+        "std_score_pct": 41.69,
+        "g_pass_count": 4,
+        "g_pass_pct": 25.0,
+        "zero_count": 9,
+        "zero_pct": 56.2,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.083,
+        "mean_prompt_tokens": 15253,
+        "mean_completion_tokens": 3096
+      },
+      "V1_preprocess_manifest": {
+        "n": 16,
+        "mean_score_pct": 36.37,
+        "std_score_pct": 43.61,
+        "g_pass_count": 5,
+        "g_pass_pct": 31.2,
+        "zero_count": 7,
+        "zero_pct": 43.8,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.0886,
+        "mean_prompt_tokens": 16823,
+        "mean_completion_tokens": 3199
+      },
+      "V2_veritas_toolkit": {
+        "n": 16,
+        "mean_score_pct": 35.06,
+        "std_score_pct": 46.35,
+        "g_pass_count": 5,
+        "g_pass_pct": 31.2,
+        "zero_count": 9,
+        "zero_pct": 56.2,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.0813,
+        "mean_prompt_tokens": 22368,
+        "mean_completion_tokens": 1546
+      },
+      "V3_full_veritas": {
+        "n": 16,
+        "mean_score_pct": 71.52,
+        "std_score_pct": 42.61,
+        "g_pass_count": 11,
+        "g_pass_pct": 68.8,
+        "zero_count": 3,
+        "zero_pct": 18.8,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.1637,
+        "mean_prompt_tokens": 37384,
+        "mean_completion_tokens": 4648
+      }
+    },
+    "holdout4_c2": {
+      "V0_baseline_react": {
+        "n": 4,
+        "mean_score_pct": 37.62,
+        "std_score_pct": 43.76,
+        "g_pass_count": 1,
+        "g_pass_pct": 25.0,
+        "zero_count": 1,
+        "zero_pct": 25.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.0985,
+        "mean_prompt_tokens": 19219,
+        "mean_completion_tokens": 3456
+      },
+      "V1_preprocess_manifest": {
+        "n": 4,
+        "mean_score_pct": 30.71,
+        "std_score_pct": 47.43,
+        "g_pass_count": 1,
+        "g_pass_pct": 25.0,
+        "zero_count": 2,
+        "zero_pct": 50.0,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.0623,
+        "mean_prompt_tokens": 12020,
+        "mean_completion_tokens": 2213
+      },
+      "V2_veritas_toolkit": {
+        "n": 4,
+        "mean_score_pct": 8.57,
+        "std_score_pct": 17.14,
+        "g_pass_count": 0,
+        "g_pass_pct": 0.0,
+        "zero_count": 3,
+        "zero_pct": 75.0,
+        "ctx_overflow_count": 1,
+        "mean_cost_usd": 0.0633,
+        "mean_prompt_tokens": 15851,
+        "mean_completion_tokens": 1519
+      },
+      "V3_full_veritas": {
+        "n": 4,
+        "mean_score_pct": 33.0,
+        "std_score_pct": 47.15,
+        "g_pass_count": 1,
+        "g_pass_pct": 25.0,
+        "zero_count": 2,
+        "zero_pct": 50.0,
+        "ctx_overflow_count": 0,
+        "mean_cost_usd": 0.1476,
+        "mean_prompt_tokens": 27644,
+        "mean_completion_tokens": 5402
+      }
+    },
+    "full16_paired_vs_v0": {
+      "V1_preprocess_manifest": {
+        "n_paired": 16,
+        "before_mean_pct": 28.93,
+        "after_mean_pct": 36.37,
+        "delta_pts": 7.44,
+        "boot_ci95": [
+          -12.14,
+          26.67
+        ],
+        "boot_p": 0.435,
+        "wilcoxon_p": 0.3438,
+        "rank_biserial_r": 0.524,
+        "mcnemar_n10": 2,
+        "mcnemar_n01": 1,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 0.0,
+            "after": 20.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C4_retaining_wall_detention": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E4_motor_start_dip_feeder": {
+            "before": 100.0,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "M4_hvac_coil_duct_asme": {
+            "before": 17.14,
+            "after": 22.86,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S4_aisc_conn_pm_column": {
+            "before": 33.33,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          }
+        }
+      },
+      "V2_veritas_toolkit": {
+        "n_paired": 16,
+        "before_mean_pct": 28.93,
+        "after_mean_pct": 35.06,
+        "delta_pts": 6.13,
+        "boot_ci95": [
+          -18.03,
+          32.32
+        ],
+        "boot_p": 0.6512,
+        "wilcoxon_p": 0.5781,
+        "rank_biserial_r": 0.286,
+        "mcnemar_n10": 3,
+        "mcnemar_n01": 2,
+        "mcnemar_p": 1.0,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C2_shoring_earthwork": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 0.0,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "C4_retaining_wall_detention": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E3_multi_feeder_opt": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E4_motor_start_dip_feeder": {
+            "before": 100.0,
+            "after": 34.29,
+            "before_G": 1,
+            "after_G": 0
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "M4_hvac_coil_duct_asme": {
+            "before": 17.14,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S4_aisc_conn_pm_column": {
+            "before": 33.33,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          }
+        }
+      },
+      "V3_full_veritas": {
+        "n_paired": 16,
+        "before_mean_pct": 28.93,
+        "after_mean_pct": 71.52,
+        "delta_pts": 42.6,
+        "boot_ci95": [
+          17.51,
+          68.75
+        ],
+        "boot_p": 0.0008,
+        "wilcoxon_p": 0.0117,
+        "rank_biserial_r": 0.855,
+        "mcnemar_n10": 7,
+        "mcnemar_n01": 0,
+        "mcnemar_p": 0.01562,
+        "per_task_delta": {
+          "C1_meyerhof_consolidation": {
+            "before": 0.0,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "C2_shoring_earthwork": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "C3_spillway_manning_cpm": {
+            "before": 85.71,
+            "after": 85.71,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "C4_retaining_wall_detention": {
+            "before": 0.0,
+            "after": 32.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "E1_nec_feeder_800a": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E2_solar_busbar_aic": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E3_multi_feeder_opt": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "E4_motor_start_dip_feeder": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M1_cooling_pump_lcc": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M2_hx_flush_vessel": {
+            "before": 100.0,
+            "after": 100.0,
+            "before_G": 1,
+            "after_G": 1
+          },
+          "M3_fire_les_reroute": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "M4_hvac_coil_duct_asme": {
+            "before": 17.14,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S1_aisc_beam_column": {
+            "before": 26.67,
+            "after": 26.67,
+            "before_G": 0,
+            "after_G": 0
+          },
+          "S2_diaphragm_sdi_deck": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S3_aci_slab_shear": {
+            "before": 0.0,
+            "after": 100.0,
+            "before_G": 0,
+            "after_G": 1
+          },
+          "S4_aisc_conn_pm_column": {
+            "before": 33.33,
+            "after": 0.0,
+            "before_G": 0,
+            "after_G": 0
+          }
+        }
+      }
+    }
+  }
+}

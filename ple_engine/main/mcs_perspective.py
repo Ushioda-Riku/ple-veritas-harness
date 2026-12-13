@@ -268,3 +268,92 @@ def trust_region_nlp_polish_with_kkt(
 
     drivers = _estimate_kkt_sensitivities(x0, lb, ub, cost_fn, eq_fn, ineq_le_fn, ineq_names, ineq_scales) if base_res <= residual_tol else ()
     return TrustRegionPolishResult(x0, base_cost, base_res, False, max_shrinks, drivers, f"rollback_milp ({last_reason})")
+
+
+@dataclass(frozen=True)
+class Interval:
+    """Moore interval enclosure [lo, hi] with 1-ULP outward rounding for soundness."""
+    lo: float
+    hi: float
+
+    def __post_init__(self) -> None:
+        if not (np.isfinite(self.lo) and np.isfinite(self.hi)) or self.lo > self.hi:
+            raise ValueError(f"Invalid interval [{self.lo}, {self.hi}]")
+
+    @staticmethod
+    def _widen(lo: float, hi: float) -> Interval:
+        return Interval(float(np.nextafter(lo, -np.inf)), float(np.nextafter(hi, np.inf)))
+
+    def __add__(self, other: Interval | float) -> Interval:
+        o = other if isinstance(other, Interval) else Interval(float(other), float(other))
+        return self._widen(self.lo + o.lo, self.hi + o.hi)
+
+    def __sub__(self, other: Interval | float) -> Interval:
+        o = other if isinstance(other, Interval) else Interval(float(other), float(other))
+        return self._widen(self.lo - o.hi, self.hi - o.lo)
+
+    def __mul__(self, other: Interval | float) -> Interval:
+        o = other if isinstance(other, Interval) else Interval(float(other), float(other))
+        p = (self.lo * o.lo, self.lo * o.hi, self.hi * o.lo, self.hi * o.hi)
+        return self._widen(min(p), max(p))
+
+    def __truediv__(self, other: Interval | float) -> Interval:
+        o = other if isinstance(other, Interval) else Interval(float(other), float(other))
+        if o.lo <= 0.0 <= o.hi:
+            raise ZeroDivisionError(f"Interval division spans zero: [{o.lo}, {o.hi}]")
+        return self * Interval(1.0 / o.hi, 1.0 / o.lo)
+
+    def pow_monotone(self, exp: float) -> Interval:
+        """Exact monotone power enclosure on [lo, hi] >= 0 (e.g. Q^1.852, D^-4.8704)."""
+        if self.lo < 0.0 or (exp < 0.0 and self.lo == 0.0):
+            raise ValueError(f"Non-positive base [{self.lo}, {self.hi}] for exp={exp}")
+        a, b = self.lo**exp, self.hi**exp
+        return self._widen(min(a, b), max(a, b))
+
+
+ConstraintIntervalFn = Callable[[Mapping[str, object]], Interval | tuple[float, float]]
+
+
+def interval_feasibility_presolve(
+    candidates: Sequence[Mapping[str, object]],
+    constraint_fns: Mapping[str, ConstraintIntervalFn],
+    tol: float = 1e-9,
+) -> tuple[list[Mapping[str, object]], dict[str, list[str]], dict[str, object]]:
+    """O(N) Moore-interval pre-screen over discrete engineering catalog candidates."""
+    feasible: list[Mapping[str, object]] = []
+    pruned_reasons: dict[str, list[str]] = {}
+    strictly_certified: list[str] = []
+
+    for idx, cand in enumerate(candidates):
+        cid = str(cand.get("id", f"cand_{idx}"))
+        reasons: list[str] = []
+        all_strictly_safe = True
+
+        for cname, fn in constraint_fns.items():
+            raw = fn(cand)
+            iv = raw if isinstance(raw, Interval) else Interval(float(raw[0]), float(raw[1]))
+            if iv.lo > tol:
+                reasons.append(f"{cname}: inf(g)={iv.lo:.6g} > {tol:.1e}")
+                all_strictly_safe = False
+            elif iv.hi > tol:
+                all_strictly_safe = False
+
+        if reasons:
+            pruned_reasons[cid] = reasons
+        else:
+            feasible.append(cand)
+            if all_strictly_safe:
+                strictly_certified.append(cid)
+
+    n_total = len(candidates)
+    n_pruned = len(pruned_reasons)
+    certificate = {
+        "status": "ALL_PRUNED_INFEASIBLE" if n_total > 0 and not feasible else "FEASIBLE_SUBSET_RETAINED",
+        "total_candidates": n_total,
+        "surviving_count": len(feasible),
+        "pruned_count": n_pruned,
+        "pruning_ratio": (n_pruned / n_total) if n_total else 0.0,
+        "strictly_certified_ids": strictly_certified,
+        "tol": float(tol),
+    }
+    return feasible, pruned_reasons, certificate

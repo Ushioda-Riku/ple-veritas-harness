@@ -15,12 +15,12 @@ from benchmarks.ple_offline_suite import get_offline_suite
 
 def test_all_12_tasks_materialize_and_grade_missing_zero(tmp_path: Path) -> None:
     suite = get_offline_suite()
-    assert len(suite) == 12
+    assert len(suite) == 16
     disciplines = [t.discipline for t in suite]
-    assert disciplines.count("Mechanical") == 3
-    assert disciplines.count("Structural") == 3
-    assert disciplines.count("Electrical") == 3
-    assert disciplines.count("Civil") == 3
+    assert disciplines.count("Mechanical") == 4
+    assert disciplines.count("Structural") == 4
+    assert disciplines.count("Electrical") == 4
+    assert disciplines.count("Civil") == 4
 
     for task in suite:
         ws = tmp_path / task.task_id
