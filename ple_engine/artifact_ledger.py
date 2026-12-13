@@ -54,6 +54,25 @@ READ_LEDGER_SLICE_TOOL_SCHEMA: dict[str, Any] = {
 
 
 @dataclass(slots=True)
+class MemTraceRestoreResult:
+    status: str  # "VALID", "STALE_EVIDENCE", "NOT_FOUND"
+    obs_id: str
+    body: str | None
+    stale_files: list[str]
+    reasons: dict[str, str]
+
+
+def _hash_file_streaming(path: Path) -> str:
+    if not path.exists() or not path.is_file():
+        return "DELETED"
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+@dataclass(slots=True)
 class ObservationRecord:
     obs_id: str
     step: int
@@ -65,6 +84,11 @@ class ObservationRecord:
     est_tokens: int
     signals: dict[str, int]
     created_at: float
+    bound_files: dict[str, str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.bound_files is None:
+            self.bound_files = {}
 
 
 @dataclass(slots=True)
@@ -208,9 +232,14 @@ class ArtifactLedger:
         return rec
 
     def ingest_tool_output(
-        self, tool_name: str, raw_output: str, step: int, meta: dict[str, Any] | None = None
+        self,
+        tool_name: str,
+        raw_output: str,
+        step: int,
+        meta: dict[str, Any] | None = None,
+        bound_file_paths: list[str | Path] | None = None,
     ) -> tuple[str, ObservationRecord | None]:
-        if len(raw_output) <= self.externalize_threshold_chars:
+        if len(raw_output) <= self.externalize_threshold_chars and not bound_file_paths:
             return raw_output, None
         self._obs_seq += 1
         obs_id = f"obs_{step:04d}_{self._obs_seq:02d}"
@@ -219,6 +248,10 @@ class ArtifactLedger:
         sha256 = hashlib.sha256(raw_output.encode("utf-8", errors="replace")).hexdigest()
         lines = raw_output.splitlines()
         est_tokens = max(1, int(len(raw_output) / self._chars_per_token))
+        bound_hashes: dict[str, str] = {}
+        for fp in bound_file_paths or ():
+            p = Path(fp).resolve()
+            bound_hashes[str(p)] = _hash_file_streaming(p)
 
         signals = {name: len(hits) for name, pat in _SIGNAL_PATTERNS.items() if (hits := pat.findall(raw_output))}
         diag_lines: list[str] = []
@@ -230,9 +263,14 @@ class ArtifactLedger:
                     if len(diag_lines) >= 6:
                         break
 
-        rec = ObservationRecord(obs_id, step, tool_name, str(log_path), sha256, len(raw_output), len(lines), est_tokens, signals, time.time())
+        rec = ObservationRecord(
+            obs_id, step, tool_name, str(log_path), sha256, len(raw_output), len(lines), est_tokens, signals, time.time(), bound_hashes
+        )
         self.observations[obs_id] = rec
         self.save_state()
+
+        if len(raw_output) <= self.externalize_threshold_chars:
+            return raw_output, rec
 
         header = {
             "externalized": True, "obs_id": obs_id, "tool": tool_name, "path": str(log_path),
@@ -246,6 +284,25 @@ class ArtifactLedger:
         parts.append(f"[HEAD]\n{_snap_head(raw_output, DEFAULT_HEAD_CHARS)}")
         parts.append(f"[TAIL]\n{_snap_tail(raw_output, DEFAULT_TAIL_CHARS)}")
         return "\n\n".join(parts), rec
+
+    def restore_trace(self, obs_id: str) -> MemTraceRestoreResult:
+        """MemTrace SHA-256 verification: returns STALE_EVIDENCE if any bound file mutated or was deleted."""
+        rec = self.observations.get(obs_id)
+        if rec is None:
+            return MemTraceRestoreResult("NOT_FOUND", obs_id, None, [], {"error": "Observation ID not found"})
+        stale_files: list[str] = []
+        reasons: dict[str, str] = {}
+        for fpath, expected_sha in (rec.bound_files or {}).items():
+            actual_sha = _hash_file_streaming(Path(fpath))
+            if actual_sha != expected_sha:
+                stale_files.append(fpath)
+                reasons[fpath] = "DELETED" if actual_sha == "DELETED" else f"MUTATED ({expected_sha[:10]} -> {actual_sha[:10]})"
+        if stale_files:
+            return MemTraceRestoreResult("STALE_EVIDENCE", obs_id, None, stale_files, reasons)
+        log_path = Path(rec.path)
+        if not log_path.exists():
+            return MemTraceRestoreResult("NOT_FOUND", obs_id, None, [], {"error": "Log file missing on disk"})
+        return MemTraceRestoreResult("VALID", obs_id, log_path.read_text(encoding="utf-8", errors="replace"), [], {})
 
     def read_ledger_slice(
         self, obs_id: str, start_line: int = 1, end_line: int | None = None,

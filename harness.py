@@ -32,12 +32,22 @@ import re
 from typing import Any, Literal
 
 import taskbridge
-from ple_engine.llm_client import VeritasLLMClient, visible_text
+from ple_engine.llm_client import (
+    RESULT_CHARS,
+    WRAP_UP_SEC as CLIENT_WRAP_UP_SEC,
+    VeritasLLMClient,
+    apply_nudge_step,
+    ensure_wrap_up_message,
+    visible_text,
+)
+from ple_engine.main.v1_commit_gate import BudgetState, FlightPhase, V1CommitGate
 from ple_engine.mcp_bridge import MCPBridge
+from ple_engine.post.voi_stopping import ReasoningEffortScheduler, VoIAuditController
 
 MAX_AUDIT_ROUNDS = int(os.environ.get("MAX_AUDIT_ROUNDS", "3"))
-WRAP_UP_SEC = 180.0
-OBS_CLIP_CHARS = 12_000
+WRAP_UP_SEC = float(CLIENT_WRAP_UP_SEC)
+OBS_CLIP_CHARS = RESULT_CHARS
+EFFORT_SCHEDULE = os.environ.get("EFFORT_SCHEDULE", "full").strip().lower()
 
 WORKER_SYSTEM = """You are a licensed Principal Physical Engineer executing a billable engineering deliverable inside an isolated Linux container (workdir: {workdir}, no internet access).
 
@@ -50,10 +60,15 @@ WORKER_SYSTEM = """You are a licensed Principal Physical Engineer executing a bi
    - Write and run Python scripts for ALL calculations, unit conversions, conservation laws (mass/energy/Kirchhoff/equilibrium/hydraulics), 3D clash/clearance checks, and cost optimization. NEVER do mental arithmetic.
    - Use `scipy`/`ortools`/`numpy` to find a 100% feasible solution FIRST (Phase A), then optimize cost ONLY while keeping every hard constraint strictly satisfied (Phase B).
    - Maintain a structured requirement/constraint register tracing every numerical limit to its exact source file and clause.
-3. **Deliverable Integrity:**
+3. **Rubric, Design-Review & MCP Action Completeness (Critical for Memo/Review Tasks):**
+   - Lead every engineering memo, disposition, or final summary with an unambiguous Go/No-Go or Pass/Fail determination (never hedge).
+   - Trace EVERY governing number, threshold, and code decision to its exact source filename, drawing sheet, addendum/RFI ID, date, and code clause (AISC, ACI, ASCE, NEC, NFPA, IBC, or project spec).
+   - Address EVERY question, sub-item, and review comment in a structured disposition matrix so zero rubric items are missed.
+   - When the task involves MCP apps (email replies, case closure, work-package creation, tracking updates), execute every required MCP action and record exact confirmation IDs in your final summary.
+4. **Deliverable Integrity:**
    - Write every requested deliverable to its EXACT required path and format.
-   - Verify every output file by re-opening it with Python (check zero NaN/Inf, zero Excel `#REF!`/`#DIV/0!`/`#VALUE!`, valid PDF/DXF/IFC/ZIP/JSON, cross-file numerical consistency).
-   - When finished, respond WITHOUT tool calls, giving a concise, exact summary listing every deliverable path, key verified metrics, and constraint pass/fail status."""
+   - Verify every output file by re-opening it with Python (check zero NaN/Inf, zero Excel `#REF!`/`#DIV/0!`/`#VALUE!`, cached formula values, valid PDF/DXF/IFC/ZIP/JSON, and cross-file numerical/unit parity across all files and your final message).
+   - When finished, respond WITHOUT tool calls, giving a thorough, exact engineering summary listing every deliverable path, governing disposition, key verified metrics with source citations, MCP action IDs, and constraint pass/fail status."""
 
 AUDITOR_SYSTEM = """You are an Independent Licensed Engineering Reviewer (Context-Isolated Auditor).
 You have NEVER seen the worker's reasoning trace. You receive ONLY:
@@ -68,7 +83,8 @@ You have NEVER seen the worker's reasoning trace. You receive ONLY:
   (a) Every required deliverable exists at the exact path and format requested.
   (b) Every hard safety/code/physical constraint and every review comment is satisfied (recompute key governing numbers with a short Python script; check units, load combos, signs, 3D clearances/clashes, and cross-file numerical parity).
   (c) Zero values were taken from `[SUPERSEDED]` documents.
-  (d) If the task involves MCP apps (email/tracking/work packages), verify required records/responses were actually submitted.
+  (d) For memos, dispositions, and technical reports: verify an explicit Go/No-Go or Pass/Fail conclusion, exact source/clause citations for governing numbers, and coverage of every prompt sub-question and review comment.
+  (e) If the task involves MCP apps (email/tracking/work packages), verify required records/responses were actually submitted and match the deliverables.
 - If EVERYTHING passes with zero hard-constraint violations or missing items, reply with the single word: PASS
 - Otherwise, reply with structured Violation Tickets (numbered list): for each defect give exact [File & Location], [Observed Value], [Expected Spec / Residual], and [Admissible Fix]."""
 
@@ -189,21 +205,25 @@ print(json.dumps(out))
 
 # Lightweight in-container deterministic Pre-Flight Gate script
 CONTAINER_PREFLIGHT_SCRIPT = r'''
-import ast, json, math, os, re, sys, zipfile
+import ast, json, math, os, re, sys, xml.etree.ElementTree as ET, zipfile
 from pathlib import Path
 
 workdir = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 ph_re = re.compile(r"(\[TBD\]|\[INSERT\b|\[XX\]|\bTODO\b|\bFIXME\b)", re.I)
 nan_re = re.compile(r"(?<![A-Za-z0-9_])(NaN|-?Infinity)(?![A-Za-z0-9_])")
+xlsx_err_tokens = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!")
+deliv_dir_tokens = ("output", "submission", "deliverable", "deliverables", "report", "reports")
 candidates = []
-for base in [workdir, Path("/app/output"), Path("/app/files"), Path("/filesystem")]:
+for base in [workdir, Path("/app/output"), Path("/app/deliverables"), Path("/app/files"), Path("/filesystem")]:
     if base.exists():
         for dp, dns, fns in os.walk(base):
             dns[:] = [d for d in dns if d not in {".git", "__pycache__", ".venv", ".ple_obs"}]
             for fn in fns:
                 fp = Path(dp) / fn
+                low_parts = [p.lower() for p in fp.parts]
                 if fp.is_file() and (
-                    "output" in fp.parts or "submission" in fp.parts or fn in {"solution.py", "model.ifc", "submission.zip"}
+                    any(tok in part for part in low_parts for tok in deliv_dir_tokens)
+                    or fn in {"solution.py", "model.ifc", "submission.zip"}
                 ):
                     candidates.append(fp)
 
@@ -232,6 +252,36 @@ for fp in candidates:
             json.loads(txt)
             if nan_re.search(txt) or ph_re.search(txt):
                 issues.append({"file": str(fp), "category": "NAN_OR_PLACEHOLDER", "detail": "NaN/Inf or placeholder in JSON"})
+        elif ext == ".xlsx":
+            with zipfile.ZipFile(fp, "r") as zf:
+                bad = zf.testzip()
+                if bad:
+                    issues.append({"file": str(fp), "category": "CORRUPT_XLSX", "detail": bad})
+                else:
+                    sheet_names = [n for n in zf.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml")]
+                    err_hits = []
+                    uncached_formulas = 0
+                    for sn in sheet_names:
+                        xml_bytes = zf.read(sn)
+                        root = ET.fromstring(xml_bytes)
+                        for c in root.iter():
+                            if c.tag.endswith("}c") or c.tag == "c":
+                                f_el = None
+                                v_el = None
+                                for ch in c:
+                                    if ch.tag.endswith("}f") or ch.tag == "f":
+                                        f_el = ch
+                                    elif ch.tag.endswith("}v") or ch.tag == "v":
+                                        v_el = ch
+                                val_txt = (v_el.text or "").strip() if v_el is not None else ""
+                                if c.attrib.get("t") == "e" or val_txt in xlsx_err_tokens:
+                                    err_hits.append(f"{sn}:{c.attrib.get('r', '?')}={val_txt or 'ERR'}")
+                                if f_el is not None and (v_el is None or not val_txt):
+                                    uncached_formulas += 1
+                    if err_hits:
+                        issues.append({"file": str(fp), "category": "XLSX_FORMULA_ERROR", "detail": ", ".join(err_hits[:10])})
+                    if uncached_formulas > 0:
+                        issues.append({"file": str(fp), "category": "XLSX_UNCACHED_FORMULA", "detail": f"{uncached_formulas} formula cells missing cached <v> values"})
         elif ext == ".zip":
             with zipfile.ZipFile(fp, "r") as zf:
                 bad = zf.testzip()
@@ -383,23 +433,22 @@ class VeritasHarness:
         stop_margin_sec: float,
         default_effort: Literal["low", "medium", "high", "max"] = "high",
         record_final: bool = False,
-        max_turns: int = 120,
+        max_turns: int = 220,
     ) -> str:
-        """Execute an agentic tool-calling loop with dynamic effort & epoch compaction."""
+        """Execute an agentic tool-calling loop with full-strength effort, nudge recovery & epoch compaction."""
         last_text = ""
+        nudges = 0
+        head = ""
         for turn_idx in range(max_turns):
             left = self.session.time_left()
             wrap_up = left is not None and left <= stop_margin_sec
             if wrap_up:
-                messages.append({
-                    "role": "user",
-                    "content": "Time budget reached for this phase. Stop calling tools and provide your final structured summary immediately.",
-                })
+                ensure_wrap_up_message(messages)
 
             self.llm.compact_messages(messages, force=False)
-            # Dynamic reasoning_effort: use 'medium' for routine mid-loop turns, 'high'/'max' on first 3 turns & final wrap-up
+            # Keep full default_effort ('high' for Gemini 4 Neon) unless EFFORT_SCHEDULE=mixed
             effort: Literal["low", "medium", "high", "max"] = default_effort
-            if allow_write and turn_idx >= 3 and not wrap_up and (turn_idx % 3 != 0):
+            if EFFORT_SCHEDULE == "mixed" and allow_write and turn_idx >= 3 and not wrap_up and (turn_idx % 3 != 0):
                 effort = "medium"
 
             timeout = None if left is None else max(30.0, min(900.0, left - 15.0))
@@ -413,17 +462,33 @@ class VeritasHarness:
             )
             txt = visible_text(reply.text)
             if txt:
-                last_text = txt
+                last_text = head + txt if head else txt
                 if record_final:
-                    self.session.final_message = txt
+                    self.session.final_message = last_text
 
             if wrap_up or not reply.tool_calls:
+                done, combined, nudges, head = apply_nudge_step(
+                    messages,
+                    txt,
+                    reply.finish_reason,
+                    wrap_up,
+                    nudges,
+                    head,
+                )
+                if not done:
+                    continue
+                if combined:
+                    last_text = combined
+                    if record_final:
+                        self.session.final_message = combined
                 msg_copy = dict(reply.raw_message)
                 msg_copy.pop("tool_calls", None)
                 if msg_copy.get("content"):
                     messages.append(msg_copy)
                 return last_text
 
+            nudges = 0
+            head = ""
             messages.append(reply.raw_message)
             for tc in reply.tool_calls:
                 fn = tc["function"]
@@ -473,7 +538,7 @@ class VeritasHarness:
             stop_margin_sec=audit_reserve,
             default_effort="high",
             record_final=True,
-            max_turns=100,
+            max_turns=220,
         )
 
         # Fast-path for short kit-check smoke/MCP probes
@@ -485,16 +550,38 @@ class VeritasHarness:
         if is_smoke:
             return summary or self.session.final_message
 
-        # Layer 3: Deterministic Pre-Flight Gate + Context-Isolated Independent Auditor
+        # Layer 3: Deterministic Pre-Flight Gate + Context-Isolated Independent Auditor (VoI-Gated)
+        voi_ctrl = VoIAuditController(max_rounds=MAX_AUDIT_ROUNDS)
+        prev_issue_count: int | None = None
         for audit_round in range(1, MAX_AUDIT_ROUNDS + 1):
             left = self.session.time_left()
             if left is not None and left < wrap_up + 60.0:
                 break
 
             preflight = await self._run_deterministic_preflight()
+            cur_issues = len(preflight.get("issues") or [])
             await self.session.log(
-                f"audit round {audit_round}: preflight checked={preflight['checked_count']} issues={len(preflight['issues'])}"
+                f"audit round {audit_round}: preflight checked={preflight['checked_count']} issues={cur_issues}"
             )
+            if audit_round > 1:
+                improved = prev_issue_count is not None and cur_issues < prev_issue_count
+                voi_ctrl.observe_round(
+                    checks_failed=cur_issues,
+                    checks_passed=max(0, int(preflight.get("checked_count", 0)) - cur_issues),
+                    llm_defect_found=(cur_issues > 0),
+                    bvi_improved=improved,
+                )
+                voi_dec = voi_ctrl.decide_next_audit(
+                    critical_violations=cur_issues,
+                    delta_cost_audit_usd=0.25,
+                    current_det_score=1.0 if cur_issues == 0 else 0.5,
+                    remaining_sec=left if left is not None else 3600.0,
+                    min_remaining_sec=wrap_up + 60.0,
+                )
+                await self.session.log(f"voi decision round {audit_round}: {voi_dec.reason}")
+                if not voi_dec.should_audit:
+                    break
+            prev_issue_count = cur_issues
 
             # Fast deterministic reject if preflight caught hard blocker issues
             if preflight.get("issues"):

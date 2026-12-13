@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import hashlib
+import math
 import os
 import re
 import time
@@ -27,7 +29,29 @@ IS_CLAUDE = "claude" in MODEL.lower()
 IS_GEMINI = "gemini" in MODEL.lower()
 
 MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
-COMPACT_AT_TOKENS = int(os.environ.get("COMPACT_AT_TOKENS", "140000"))
+
+
+def resolve_compact_at_tokens(model_name: str = MODEL, env_val: str | None = None) -> int:
+    """Resolve model-aware context compaction threshold (supports integer or 'auto')."""
+    raw = (env_val if env_val is not None else os.environ.get("COMPACT_AT_TOKENS", "auto")).strip().lower()
+    if raw and raw != "auto":
+        try:
+            parsed = int(raw)
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    low = (model_name or "").lower()
+    if "gemini" in low:
+        return 320_000
+    if "gpt-6" in low or "gpt-5" in low:
+        return 200_000
+    if any(k in low for k in ("claude", "opus", "sonnet", "fable")):
+        return 150_000
+    return 96_000
+
+
+COMPACT_AT_TOKENS = resolve_compact_at_tokens(MODEL)
 RETRY_WAITS = (5, 15, 30, 60, 120)
 RESULT_CHARS = 20_000
 MAX_NUDGES = 3
@@ -170,7 +194,7 @@ class VeritasLLMClient:
         base_url: str | None = None,
         api_key: str | None = None,
         max_output_tokens: int = MAX_OUTPUT_TOKENS,
-        compact_at_tokens: int = COMPACT_AT_TOKENS,
+        compact_at_tokens: int | None = None,
     ) -> None:
         self.model = model or os.environ.get("MODEL_NAME", "")
         self.client = openai.AsyncOpenAI(
@@ -180,13 +204,92 @@ class VeritasLLMClient:
             timeout=900.0,
         )
         self.max_output_tokens = max_output_tokens
-        self.compact_at_tokens = compact_at_tokens
+        self.compact_at_tokens = (
+            compact_at_tokens
+            if compact_at_tokens is not None
+            else resolve_compact_at_tokens(self.model)
+        )
         self._use_reasoning_effort = True
         self._use_max_completion_tokens = True
         self.total_input_tokens = 0
         self.total_output_tokens = 0
         self.total_cache_read_tokens = 0
         self.call_count = 0
+        # Loop 6: Gemini 4 Neon EOQ cache epoch, 4.5-min idle compaction & snap-back telemetry
+        self._epoch_turns = 0
+        self._last_call_monotonic: float | None = None
+        self._ema_cache_miss_rate: float = 0.05
+        self._last_prompt_tokens: int = 0
+        self.snapback_warnings: int = 0
+        self.opportunistic_compactions: int = 0
+        self._canonical_turns: list[dict[str, Any]] = []
+
+    def compute_eoq_epoch_turns(
+        self,
+        m_budget_tokens: int = 12_000,
+        delta_tokens: int = 4_000,
+        c_comp: float = 0.0,
+        c_read: float = 0.05,
+        c_write: float = 1.25,
+        gamma: float = 0.01,
+        k_min: int = 4,
+        k_max: int = 20,
+    ) -> int:
+        """Compute Gemini 4 Neon EOQ optimal epoch length k* clamped to [k_min, k_max]."""
+        p_miss = max(0.0, min(1.0, self._ema_cache_miss_rate))
+        c_eff = (1.0 - p_miss) * c_read + p_miss * c_write
+        numer = 2.0 * max(0.0, (c_write - c_eff) * (m_budget_tokens - delta_tokens) + c_comp)
+        denom = max(1e-9, (c_eff + 2.0 * gamma) * max(1, delta_tokens))
+        k_star = int(round(math.sqrt(numer / denom))) if numer > 0.0 else k_min
+        return max(k_min, min(k_max, k_star))
+
+    def should_opportunistic_compact(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        now_monotonic: float | None = None,
+        idle_threshold_sec: float = 270.0,
+        s_plus_m_tokens: int = 32_000,
+    ) -> bool:
+        """Trigger opportunistic compaction after >=4.5 min idle when context > S+M+20K."""
+        if self._last_call_monotonic is None:
+            return False
+        now = time.monotonic() if now_monotonic is None else now_monotonic
+        idle_sec = now - self._last_call_monotonic
+        if idle_sec < idle_threshold_sec:
+            return False
+        est = self.estimate_tokens(messages)
+        return est > (s_plus_m_tokens + 20_000)
+
+    def cliff_compact_from_canonical(
+        self,
+        raw_turns: list[dict[str, Any]],
+        *,
+        prefix_len: int = 2,
+        keep_last: int = 3,
+        max_obs_chars: int = 500,
+    ) -> list[dict[str, Any]]:
+        """CliffCompaction: rebuild compacted history strictly from canonical raw_turns (never compact a compaction)."""
+        if len(raw_turns) <= prefix_len + keep_last:
+            return [dict(m) for m in raw_turns]
+        prefix = [dict(m) for m in raw_turns[:prefix_len]]
+        middle = raw_turns[prefix_len:-keep_last]
+        tail = [dict(m) for m in raw_turns[-keep_last:]]
+        out = list(prefix)
+        for idx, m in enumerate(middle):
+            item = dict(m)
+            if item.get("role") == "tool" and isinstance(item.get("content"), str) and len(item["content"]) > max_obs_chars:
+                raw_c = item["content"]
+                digest = hashlib.sha256(raw_c.encode("utf-8", errors="replace")).hexdigest()[:12]
+                item["content"] = (
+                    f"[CLIFF_COMPACTED turn={prefix_len + idx} sha256={digest} bytes={len(raw_c.encode('utf-8', errors='replace'))}]\n"
+                    + raw_c[:220]
+                    + "\n...\n"
+                    + raw_c[-180:]
+                )
+            out.append(item)
+        out.extend(tail)
+        return out
 
     def estimate_tokens(self, messages: list[dict[str, Any]]) -> int:
         total_chars = 0
@@ -232,6 +335,16 @@ class VeritasLLMClient:
                 coro = self._stream_once(kwargs, session=session)
                 reply = await (asyncio.wait_for(coro, timeout_sec) if timeout_sec else coro)
                 self.call_count += 1
+                self._epoch_turns += 1
+                self._last_call_monotonic = time.monotonic()
+                if self._last_prompt_tokens > 0 and reply.prompt_tokens > self._last_prompt_tokens:
+                    delta_tok = reply.prompt_tokens - self._last_prompt_tokens
+                    if delta_tok < 2_050:
+                        self.snapback_warnings += 1
+                if reply.prompt_tokens > 4_096:
+                    miss_obs = max(0.0, 1.0 - (reply.cache_read_tokens / max(1, reply.prompt_tokens)))
+                    self._ema_cache_miss_rate = 0.8 * self._ema_cache_miss_rate + 0.2 * miss_obs
+                self._last_prompt_tokens = reply.prompt_tokens or self._last_prompt_tokens
                 self.total_input_tokens += reply.prompt_tokens
                 self.total_output_tokens += reply.completion_tokens
                 self.total_cache_read_tokens += reply.cache_read_tokens
@@ -383,10 +496,12 @@ class VeritasLLMClient:
         )
 
     def compact_messages(self, messages: list[dict[str, Any]], force: bool = False) -> bool:
-        """Epoch-based APEC compaction: preserves Zones 1-3 (indices 0..1) and recent 6 turns."""
+        """Epoch-based APEC compaction: preserves Zones 1-3 (indices 0..1) and recent tool turns."""
         if not force and self.estimate_tokens(messages) < self.compact_at_tokens:
             return False
-        keep_recent = 6
+        keep_recent = 6 if force else 10
+        min_len = 800 if force else 1600
+        head_keep, tail_keep = (350, 250) if force else (800, 500)
         tool_indices = [
             i for i, m in enumerate(messages) if i >= 2 and m.get("role") == "tool"
         ]
@@ -394,11 +509,11 @@ class VeritasLLMClient:
         changed = False
         for idx in targets:
             content = messages[idx].get("content", "")
-            if isinstance(content, str) and len(content) > 800:
+            if isinstance(content, str) and len(content) > min_len:
                 messages[idx]["content"] = (
-                    content[:350]
+                    content[:head_keep]
                     + "\n[... compacted at epoch boundary; full output saved in ledger ...]\n"
-                    + content[-250:]
+                    + content[-tail_keep:]
                 )
                 changed = True
         return changed
