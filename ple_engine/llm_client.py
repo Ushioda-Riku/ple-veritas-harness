@@ -1,0 +1,345 @@
+"""Unified Streaming LLM Client with Prompt Caching, Dynamic Reasoning Effort & APEC Compaction.
+
+Supports all 11 Google-sponsored `google-cloud/*` models and local `openai-compatible/*`
+servers through `MODEL_BASE_URL` / `MODEL_API_KEY` / `MODEL_NAME`.
+- Claude: explicit `cache_control: {"type": "ephemeral"}` breakpoints; never passes
+  forbidden parameters (`temperature`, `top_p`, `top_k`, `budget_tokens`, `tool_choice=required`).
+- Gemini 4: preserves `extra_content` thought signatures on streamed tool calls; clamps
+  `reasoning_effort` to `{low, medium, high}` (never `max` or `thinkingBudget`).
+- Epoch-based APEC compaction: keeps Zones 1-3 (frozen tools + system prompt + immutable
+  manifest/constraints) intact and compacts Zone 4 only at epoch boundaries.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import os
+import re
+import time
+from typing import Any, Literal
+
+import openai
+
+MODEL = os.environ.get("MODEL_NAME", "")
+MAX_EFFORT_MODELS = ("claude", "glm", "gpt-6", "deepseek-v4")
+IS_CLAUDE = "claude" in MODEL.lower()
+IS_GEMINI = "gemini" in MODEL.lower()
+
+MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
+COMPACT_AT_TOKENS = int(os.environ.get("COMPACT_AT_TOKENS", "140000"))
+RETRY_WAITS = (5, 15, 30, 60, 120)
+
+CONTEXT_FULL_RE = re.compile(
+    r"context.?(length|window|size|limit)|maximum context|too many tokens"
+    r"|prompt is too long|maximum prompt length|exceed[^.]{0,40}(token|context)",
+    re.I,
+)
+UNSUPPORTED_RE = re.compile(
+    r"unsupported|unrecogni[sz]ed|unknown|not supported|does not support"
+    r"|not (allowed|permitted)|extra (inputs|fields)|unexpected",
+    re.I,
+)
+THINK_TAG_RE = re.compile(r"<think>.*?</think>\s*", re.S)
+
+
+@dataclasses.dataclass
+class LLMReply:
+    text: str
+    tool_calls: list[dict[str, Any]]
+    raw_message: dict[str, Any]
+    finish_reason: str | None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cache_read_tokens: int = 0
+
+
+def visible_text(text: str) -> str:
+    return THINK_TAG_RE.sub("", text or "").strip()
+
+
+def map_effort(tier: Literal["low", "medium", "high", "max"], model_name: str = MODEL) -> str:
+    """Map logical effort tier to provider-valid `reasoning_effort` value."""
+    low_m = model_name.lower()
+    if "gemini" in low_m:
+        # Gemini 4 rejects 'max' in OpenAI Chat Completions; 'high' is maximum
+        return "high" if tier == "max" else tier
+    if any(k in low_m for k in MAX_EFFORT_MODELS):
+        return tier
+    return "high" if tier == "max" else tier
+
+
+def apply_cache_markers(messages: list[dict[str, Any]], model_name: str = MODEL) -> list[dict[str, Any]]:
+    """Apply Claude explicit prompt-cache breakpoints on immutable prefix & latest turn."""
+    if "claude" not in model_name.lower() or not messages:
+        return messages
+    out = list(messages)
+    # Breakpoint 1: system prompt (index 0)
+    # Breakpoint 2: immutable manifest/constraints user message (index 1, if len > 3)
+    # Breakpoint 3: newest message (index -1)
+    targets = {0, len(out) - 1}
+    if len(out) > 3:
+        targets.add(1)
+    for idx in targets:
+        m = out[idx]
+        content = m.get("content")
+        if isinstance(content, str) and content:
+            out[idx] = {
+                **m,
+                "content": [
+                    {"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}
+                ],
+            }
+        elif isinstance(content, list) and content:
+            blocks = list(content)
+            last_blk = dict(blocks[-1]) if isinstance(blocks[-1], dict) else {"type": "text", "text": str(blocks[-1])}
+            last_blk["cache_control"] = {"type": "ephemeral"}
+            blocks[-1] = last_blk
+            out[idx] = {**m, "content": blocks}
+    return out
+
+
+from ple_engine.deadline_scheduler import await_with_cancel_and_deadline
+
+
+class VeritasLLMClient:
+    """Resilient streaming OpenAI-compatible client with adaptive effort & cache accounting."""
+
+    def __init__(
+        self,
+        model: str | None = None,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        max_output_tokens: int = MAX_OUTPUT_TOKENS,
+        compact_at_tokens: int = COMPACT_AT_TOKENS,
+    ) -> None:
+        self.model = model or os.environ.get("MODEL_NAME", "")
+        self.client = openai.AsyncOpenAI(
+            base_url=base_url or os.environ.get("MODEL_BASE_URL") or os.environ.get("OPENAI_BASE_URL"),
+            api_key=api_key or os.environ.get("MODEL_API_KEY") or os.environ.get("OPENAI_API_KEY") or "none",
+            max_retries=0,
+            timeout=900.0,
+        )
+        self.max_output_tokens = max_output_tokens
+        self.compact_at_tokens = compact_at_tokens
+        self._use_reasoning_effort = True
+        self._use_max_completion_tokens = True
+        self.total_input_tokens = 0
+        self.total_output_tokens = 0
+        self.total_cache_read_tokens = 0
+        self.call_count = 0
+
+    def estimate_tokens(self, messages: list[dict[str, Any]]) -> int:
+        total_chars = 0
+        for m in messages:
+            c = m.get("content")
+            if isinstance(c, str):
+                total_chars += len(c)
+            elif isinstance(c, list):
+                total_chars += sum(len(str(x)) for x in c)
+            if m.get("tool_calls"):
+                total_chars += len(str(m["tool_calls"]))
+        return max(1, total_chars // 4)
+
+    async def complete(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        effort: Literal["low", "medium", "high", "max"] = "high",
+        tool_choice: Literal["auto", "none"] = "auto",
+        timeout_sec: float | None = None,
+        session: Any = None,
+    ) -> LLMReply:
+        """Stream one completion with automatic 400 self-healing and exponential backoff."""
+        waits = iter(RETRY_WAITS)
+        while True:
+            kwargs: dict[str, Any] = {
+                "model": self.model,
+                "messages": apply_cache_markers(messages, self.model),
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            }
+            if tools:
+                kwargs["tools"] = tools
+                kwargs["tool_choice"] = tool_choice
+            if self._use_max_completion_tokens:
+                kwargs["max_completion_tokens"] = self.max_output_tokens
+            else:
+                kwargs["max_tokens"] = self.max_output_tokens
+            if self._use_reasoning_effort:
+                kwargs["reasoning_effort"] = map_effort(effort, self.model)
+
+            try:
+                coro = self._stream_once(kwargs, session=session)
+                reply = await (asyncio.wait_for(coro, timeout_sec) if timeout_sec else coro)
+                self.call_count += 1
+                self.total_input_tokens += reply.prompt_tokens
+                self.total_output_tokens += reply.completion_tokens
+                self.total_cache_read_tokens += reply.cache_read_tokens
+                if session is not None and (reply.prompt_tokens or reply.completion_tokens):
+                    await session.usage(
+                        self.model,
+                        reply.prompt_tokens,
+                        reply.completion_tokens,
+                        reply.cache_read_tokens,
+                    )
+                return reply
+            except openai.BadRequestError as exc:
+                msg = str(exc)
+                if "reasoning_effort" in msg and UNSUPPORTED_RE.search(msg) and self._use_reasoning_effort:
+                    self._use_reasoning_effort = False
+                    continue
+                if "max_completion_tokens" in msg and UNSUPPORTED_RE.search(msg) and self._use_max_completion_tokens:
+                    self._use_max_completion_tokens = False
+                    continue
+                if "stream_options" in msg and UNSUPPORTED_RE.search(msg):
+                    # Retry once without stream_options
+                    kwargs.pop("stream_options", None)
+                    return await self._stream_once(kwargs, session=session)
+                if CONTEXT_FULL_RE.search(msg):
+                    if self.compact_messages(messages, force=True):
+                        if session is not None:
+                            await session.log("llm: compacted messages after 400 context-full")
+                        continue
+                raise
+            except (openai.APIError, asyncio.TimeoutError, ConnectionError) as exc:
+                status = getattr(exc, "status_code", None)
+                if status is not None and status < 500 and status not in (408, 409, 429):
+                    raise
+                wait = next(waits, None)
+                if wait is None:
+                    raise
+                if session is not None:
+                    await session.log(f"llm retry in {wait}s after {type(exc).__name__}: {str(exc)[:180]}")
+                await asyncio.sleep(wait)
+
+    async def _stream_once(self, kwargs: dict[str, Any], session: Any = None) -> LLMReply:
+        text_parts: list[str] = []
+        reasoning_parts: list[str] = []
+        calls_by_idx: dict[int, dict[str, Any]] = {}
+        finish_reason: str | None = None
+        prompt_tok = 0
+        comp_tok = 0
+        cache_read = 0
+        extra_msg_fields: dict[str, Any] = {}
+        thinking_blocks: list[dict[str, Any]] = []
+
+        cancel_evt = getattr(session, "cancelled", None) if session is not None else None
+        chunk_timeout = float(kwargs.get("timeout", 300.0))
+        stream = await await_with_cancel_and_deadline(
+            self.client.chat.completions.create(**kwargs),
+            cancel_event=cancel_evt,
+            timeout_sec=chunk_timeout,
+        )
+        aiter = stream.__aiter__()
+        while True:
+            try:
+                chunk = await await_with_cancel_and_deadline(
+                    aiter.__anext__(),
+                    cancel_event=cancel_evt,
+                    timeout_sec=chunk_timeout,
+                )
+            except StopAsyncIteration:
+                break
+            if cancel_evt is not None and cancel_evt.is_set():
+                raise asyncio.CancelledError("Session cancelled mid-stream")
+            if getattr(chunk, "usage", None):
+                u = chunk.usage
+                prompt_tok = getattr(u, "prompt_tokens", 0) or prompt_tok
+                comp_tok = getattr(u, "completion_tokens", 0) or comp_tok
+                details = getattr(u, "prompt_tokens_details", None)
+                if details is not None:
+                    cache_read = getattr(details, "cached_tokens", 0) or cache_read
+            if not getattr(chunk, "choices", None):
+                continue
+            ch = chunk.choices[0]
+            if ch.finish_reason:
+                finish_reason = ch.finish_reason
+            delta = ch.delta
+            if delta is None:
+                continue
+            d_dict = delta.model_dump(exclude_none=True)
+            if d_dict.get("content"):
+                text_parts.append(d_dict["content"])
+            if d_dict.get("reasoning_content"):
+                reasoning_parts.append(d_dict["reasoning_content"])
+            if isinstance(d_dict.get("thinking_blocks"), list):
+                for blk in d_dict["thinking_blocks"]:
+                    if not isinstance(blk, dict):
+                        continue
+                    if blk.get("type") == "redacted_thinking" or blk.get("data"):
+                        thinking_blocks.append(blk)
+                    elif thinking_blocks and not thinking_blocks[-1].get("signature") and thinking_blocks[-1].get("type") == blk.get("type", "thinking"):
+                        if blk.get("thinking"):
+                            thinking_blocks[-1]["thinking"] = thinking_blocks[-1].get("thinking", "") + blk["thinking"]
+                        if blk.get("signature"):
+                            thinking_blocks[-1]["signature"] = blk["signature"]
+                    else:
+                        thinking_blocks.append(dict(blk))
+            # Preserve Gemini extra_content if present
+            for k, v in d_dict.items():
+                if k not in ("role", "content", "tool_calls", "reasoning_content", "reasoning", "refusal", "thinking_blocks"):
+                    extra_msg_fields[k] = v
+
+            for tc in d_dict.get("tool_calls") or []:
+                idx = tc.get("index", 0)
+                slot = calls_by_idx.setdefault(
+                    idx,
+                    {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                )
+                if tc.get("id"):
+                    slot["id"] = tc["id"]
+                if tc.get("type"):
+                    slot["type"] = tc["type"]
+                fn = tc.get("function") or {}
+                if fn.get("name"):
+                    slot["function"]["name"] += fn["name"]
+                if fn.get("arguments"):
+                    slot["function"]["arguments"] += fn["arguments"]
+                # Preserve Gemini thought signature (`extra_content`) on tool calls!
+                for k, v in tc.items():
+                    if k not in ("index", "id", "type", "function"):
+                        slot[k] = v
+
+        ordered_calls = [calls_by_idx[i] for i in sorted(calls_by_idx)]
+        full_text = "".join(text_parts)
+        raw_msg: dict[str, Any] = {"role": "assistant", "content": full_text or None}
+        if ordered_calls:
+            raw_msg["tool_calls"] = ordered_calls
+        if reasoning_parts:
+            raw_msg["reasoning_content"] = "".join(reasoning_parts)
+        signed_thinking = [b for b in thinking_blocks if b.get("signature") or b.get("data")]
+        if signed_thinking:
+            raw_msg["thinking_blocks"] = signed_thinking
+        raw_msg.update(extra_msg_fields)
+
+        return LLMReply(
+            text=full_text,
+            tool_calls=ordered_calls,
+            raw_message=raw_msg,
+            finish_reason=finish_reason,
+            prompt_tokens=prompt_tok,
+            completion_tokens=comp_tok,
+            cache_read_tokens=cache_read,
+        )
+
+    def compact_messages(self, messages: list[dict[str, Any]], force: bool = False) -> bool:
+        """Epoch-based APEC compaction: preserves Zones 1-3 (indices 0..1) and recent 6 turns."""
+        if not force and self.estimate_tokens(messages) < self.compact_at_tokens:
+            return False
+        keep_recent = 6
+        tool_indices = [
+            i for i, m in enumerate(messages) if i >= 2 and m.get("role") == "tool"
+        ]
+        targets = tool_indices if force else tool_indices[:-keep_recent]
+        changed = False
+        for idx in targets:
+            content = messages[idx].get("content", "")
+            if isinstance(content, str) and len(content) > 800:
+                messages[idx]["content"] = (
+                    content[:350]
+                    + "\n[... compacted at epoch boundary; full output saved in ledger ...]\n"
+                    + content[-250:]
+                )
+                changed = True
+        return changed

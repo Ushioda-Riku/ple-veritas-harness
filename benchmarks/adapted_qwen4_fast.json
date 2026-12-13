@@ -1,0 +1,274 @@
+{
+  "schema_version": "veritas_figures_v1",
+  "primary_score_mode": "unweighted",
+  "ple_discipline_weights": {
+    "Mechanical": 0.4107142857142857,
+    "Electrical": 0.32142857142857145,
+    "Civil": 0.16071428571428573,
+    "Structural": 0.10714285714285714
+  },
+  "ple_baseline_zero_score_pct": 23.2,
+  "ple_baseline_failure_split": {
+    "no_gradable_deliverable": 5.87,
+    "timeout_or_agent_error": 1.0,
+    "graded_zero_constraint_fail": 16.33
+  },
+  "leaderboard_anchor_set": "test56",
+  "leaderboard_anchors": [
+    {
+      "name": "Gemini 4 Neon",
+      "harness": "hermes",
+      "score": 52.5,
+      "equiv_cost_usd": 18.13
+    },
+    {
+      "name": "Claude Opus 5.5",
+      "harness": "claude-code",
+      "score": 48.3,
+      "equiv_cost_usd": 17.12
+    },
+    {
+      "name": "Gemini 4 Carbon",
+      "harness": "agy",
+      "score": 46.8,
+      "equiv_cost_usd": 7.16
+    }
+  ],
+  "leaderboard_anchors_all": [
+    {
+      "name": "Gemini 4 Neon",
+      "harness": "hermes",
+      "score": 52.5,
+      "equiv_cost_usd": 18.13
+    },
+    {
+      "name": "Claude Opus 5.5",
+      "harness": "claude-code",
+      "score": 48.3,
+      "equiv_cost_usd": 17.12
+    },
+    {
+      "name": "Gemini 4 Carbon",
+      "harness": "agy",
+      "score": 46.8,
+      "equiv_cost_usd": 7.16
+    }
+  ],
+  "variants": [
+    {
+      "id": "V0_baseline_react",
+      "label": "V0 Baseline",
+      "n_tasks": 12,
+      "score": 44.365,
+      "unweighted_score": 44.365,
+      "ple_reweighted_score": 48.282,
+      "g1_rate": 41.667,
+      "unweighted_g1_rate": 41.667,
+      "ple_reweighted_g1_rate": 47.024,
+      "equiv_cost_usd": 0.0737,
+      "zero_score_rate": 41.667,
+      "mean_prompt_tokens": 13349.2,
+      "mean_completion_tokens": 2791.8,
+      "mean_elapsed_sec": 27.58,
+      "disciplines": {
+        "Mechanical": {
+          "score": 66.667,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        },
+        "Electrical": {
+          "score": 33.333,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        },
+        "Civil": {
+          "score": 35.237,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        },
+        "Structural": {
+          "score": 42.223,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        }
+      },
+      "failure_modes": {
+        "no_gradable_deliverable": 33.333,
+        "timeout_or_agent_error": 8.333,
+        "graded_zero_constraint_fail": 0.0
+      }
+    },
+    {
+      "id": "V1_preprocess_manifest",
+      "label": "V1 + Manifest",
+      "n_tasks": 12,
+      "score": 22.223,
+      "unweighted_score": 22.223,
+      "ple_reweighted_score": 30.238,
+      "g1_rate": 16.667,
+      "unweighted_g1_rate": 16.667,
+      "ple_reweighted_g1_rate": 27.381,
+      "equiv_cost_usd": 0.053,
+      "zero_score_rate": 58.333,
+      "mean_prompt_tokens": 11146.0,
+      "mean_completion_tokens": 1695.8,
+      "mean_elapsed_sec": 16.76,
+      "disciplines": {
+        "Mechanical": {
+          "score": 66.667,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        },
+        "Electrical": {
+          "score": 0.0,
+          "g1_rate": 0.0,
+          "n_tasks": 3
+        },
+        "Civil": {
+          "score": 8.89,
+          "g1_rate": 0.0,
+          "n_tasks": 3
+        },
+        "Structural": {
+          "score": 13.333,
+          "g1_rate": 0.0,
+          "n_tasks": 3
+        }
+      },
+      "failure_modes": {
+        "no_gradable_deliverable": 25.0,
+        "timeout_or_agent_error": 33.333,
+        "graded_zero_constraint_fail": 0.0
+      }
+    },
+    {
+      "id": "V2_veritas_toolkit",
+      "label": "V2 + Kernels",
+      "n_tasks": 12,
+      "score": 53.056,
+      "unweighted_score": 53.056,
+      "ple_reweighted_score": 54.941,
+      "g1_rate": 50.0,
+      "unweighted_g1_rate": 50.0,
+      "ple_reweighted_g1_rate": 52.976,
+      "equiv_cost_usd": 0.0809,
+      "zero_score_rate": 33.333,
+      "mean_prompt_tokens": 21435.2,
+      "mean_completion_tokens": 1704.7,
+      "mean_elapsed_sec": 44.68,
+      "disciplines": {
+        "Mechanical": {
+          "score": 33.333,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        },
+        "Electrical": {
+          "score": 100.0,
+          "g1_rate": 100.0,
+          "n_tasks": 3
+        },
+        "Civil": {
+          "score": 12.223,
+          "g1_rate": 0.0,
+          "n_tasks": 3
+        },
+        "Structural": {
+          "score": 66.667,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        }
+      },
+      "failure_modes": {
+        "no_gradable_deliverable": 33.333,
+        "timeout_or_agent_error": 0.0,
+        "graded_zero_constraint_fail": 0.0
+      }
+    },
+    {
+      "id": "V3_full_veritas",
+      "label": "V3 Full Veritas",
+      "n_tasks": 12,
+      "score": 51.309,
+      "unweighted_score": 51.309,
+      "ple_reweighted_score": 52.746,
+      "g1_rate": 50.0,
+      "unweighted_g1_rate": 50.0,
+      "ple_reweighted_g1_rate": 49.405,
+      "equiv_cost_usd": 0.1554,
+      "zero_score_rate": 41.667,
+      "mean_prompt_tokens": 43215.2,
+      "mean_completion_tokens": 2864.7,
+      "mean_elapsed_sec": 65.24,
+      "disciplines": {
+        "Mechanical": {
+          "score": 43.333,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        },
+        "Electrical": {
+          "score": 66.667,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        },
+        "Civil": {
+          "score": 61.903,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        },
+        "Structural": {
+          "score": 33.333,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        }
+      },
+      "failure_modes": {
+        "no_gradable_deliverable": 0.0,
+        "timeout_or_agent_error": 41.667,
+        "graded_zero_constraint_fail": 0.0
+      }
+    },
+    {
+      "id": "V4_neg_self_critique",
+      "label": "V4 Neg Self-Critique",
+      "n_tasks": 12,
+      "score": 51.032,
+      "unweighted_score": 51.032,
+      "ple_reweighted_score": 47.806,
+      "g1_rate": 50.0,
+      "unweighted_g1_rate": 50.0,
+      "ple_reweighted_g1_rate": 47.619,
+      "equiv_cost_usd": 0.1232,
+      "zero_score_rate": 41.667,
+      "mean_prompt_tokens": 33409.8,
+      "mean_completion_tokens": 2442.6,
+      "mean_elapsed_sec": 49.88,
+      "disciplines": {
+        "Mechanical": {
+          "score": 33.333,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        },
+        "Electrical": {
+          "score": 66.667,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        },
+        "Civil": {
+          "score": 28.57,
+          "g1_rate": 33.333,
+          "n_tasks": 3
+        },
+        "Structural": {
+          "score": 75.557,
+          "g1_rate": 66.667,
+          "n_tasks": 3
+        }
+      },
+      "failure_modes": {
+        "no_gradable_deliverable": 25.0,
+        "timeout_or_agent_error": 16.667,
+        "graded_zero_constraint_fail": 0.0
+      }
+    }
+  ]
+}
