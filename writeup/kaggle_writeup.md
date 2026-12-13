@@ -1,72 +1,78 @@
-# Veritas Harness: Deterministic Engineering Kernels, Compiled Constraint IR, and Context-Budgeted Verification for Physical-Engineering's Last Exam
+# Veritas Harness: Deterministic Kernels, Compiled Constraint IR, and Context-Budgeted Auditing for Physical-Engineering's Last Exam
 
-**Headline Finding.** Across 296 controlled Linux GPU evaluations on our four-discipline physical-engineering offline suite using Qwen4-35B-A3B-FP8 — 168 Campaign 1 runs on 12 tasks plus 128 Campaign 2 runs on the expanded 16-task suite — pairing extended reasoning with deterministic engineering verification kernels (`V2_veritas_toolkit`) raises 16-task mean score from **37.06% to 83.39%** (**+46.33 pts**, paired bootstrap 95% CI **[+21.01, +70.83]**, exact McNemar $p = 0.0215$) and lifts all-constraint feasibility ($G = 1$) from **5/16 to 13/16** at **\$0.00065/pt ICER** (Gemini 4 Neon equivalent pricing), reaching **91.67%** (**11/12 $G=1$**) on the 12 shared tasks. Equally important, Campaign 2 directly resolves both quantitative negative results uncovered in Campaign 1: replacing prose manifests with a $\le 350$-token **Compiled Constraint IR** (`V1`) lifts Fast mode by **+16.03 pts** (95% CI **[+0.56, +35.95]**, eliminating 4/12 overflows), and replacing unbounded auditor transcripts with **$O(1)$-token Sufficient-Statistic Projection + Proactive Context Folding** (`V3_full_veritas`) eliminates **100% of context overflows** (**0/32** vs. 11/24 in Campaign 1), boosting `V3` by **+36.75 pts** in Thinking mode (**48.81% $\to$ 85.56%**, 95% CI **[+4.45, +67.86]**) and **+33.06 pts** in Fast mode (**51.31% $\to$ 84.36%**, 95% CI **[+10.56, +58.33]**; 16-task Fast `V3` vs. `V0`: **+42.60 pts**, McNemar $p = 0.0156$).
+Physical-engineering benchmarks enforce an all-or-nothing feasibility gate where a single violated constraint collapses the entire design score. Across 296 controlled Linux GPU evaluations on a four-discipline offline engineering suite using Qwen4-35B-A3B-FP8, pairing extended reasoning with deterministic engineering verification kernels lifts 16-task mean score from 37.06% to 83.39% and all-constraint pass rate from 5/16 to 13/16 at an incremental cost of \$0.00065 per point. In Campaign 2, replacing prose manifests with a compiled constraint intermediate representation and projecting audit traces into fixed-size sufficient statistics eliminates 100% of context-window overflows and raises full-pipeline auditing by +36.75 points in Thinking mode and +33.06 points in Fast mode.
 
-## 1. Failure Diagnosis and Architectural Motivation
+## 1. Premise and Failure Structure
 
-In *PLE: Physical-Engineering's Last Exam* (`arXiv:2610.30537v2`), 85 real-world engineering tasks (29 public dev, 56 hidden test: 23 Mechanical 41.1%, 18 Electrical 32.1%, 9 Civil 16.1%, 6 Structural 10.7%) are scored by a non-linear feasibility gate:
+In Physical-Engineering's Last Exam, arXiv:2610.30537v2, 85 tasks span 29 public development and 56 hidden test problems across four disciplines: Mechanical 41.1%, Electrical 32.1%, Civil 16.1%, and Structural 10.7%. Every submission is graded under a non-linear feasibility gate:
 
 $$s = 0.4\,p + 0.6\,G\,O'$$
 
-where $p$ is partial constraint satisfaction, $G \in \{0, 1\}$ is the all-hard-constraint pass indicator, and $O'$ is normalized optimality. Frontier agents exhibit a stark failure cliff: Opus 5.5 on Claude Code achieves 91% single-constraint pass rate yet only **41.3% all-constraint pass ($G=1$)** (50.6% mean across all 85 tasks at \$17.18, 27.0M tokens, and 63 min). Across the seven baseline harnesses, **23.2% of runs score exactly 0%** (70.4% graded 0%, 25.3% missing or corrupt deliverables, 4.3% timeout or crash). On the 56-task hidden leaderboard, Gemini 4 Neon leads at 52.5% (`hermes`, \$18.13) and 50.7% (`agy`, \$10.13), ahead of Opus 5.5 at 48.6% (`openhands`, \$14.87).
+Here $p$ denotes partial constraint satisfaction, $G \in \{0, 1\}$ is the binary indicator that every hard constraint passes, and $O'$ is normalized optimality. Under this metric, a 91% per-constraint pass rate still collapses to $G = 0$ on most tasks. On the official benchmark, Opus 5.5 on Claude Code reaches only 41.3% $G=1$ and 50.6% mean score at \$17.18 and 63 minutes per task, while 23.2% of runs across seven baseline harnesses score 0% due to graded failure at 70.4%, missing or corrupt deliverables at 25.3%, and timeouts or crashes at 4.3%. On the 56-task hidden split, Gemini 4 Neon leads at 52.5% on Hermes at \$18.13 and 50.7% on Agy at \$10.13.
 
-Our root-cause analysis isolates four structural pathologies: (1) **revision contamination**, citing superseded addenda alongside active specifications; (2) **uncoupled arithmetic and unit drift**, misapplying AISC/ACI/NEC/ASME clauses or mixing imperial and SI units; (3) **context-window exhaustion during multi-round verification**, causing late-horizon crashes; and (4) **cross-deliverable drift**, where JSON, CSV, XLSX, and Markdown reports diverge or retain uncached Excel formulas.
+Inspecting baseline trajectories isolates four mechanical causes of $G = 0$:
+
+1. **Revision contamination.** Agents read superseded drawings or addenda alongside governing revisions and enforce obsolete bounds.
+2. **Uncoupled arithmetic and unit drift.** Free-form scripts misapply AISC, ACI, NEC, or ASME clauses or mix imperial and SI units silently.
+3. **Context exhaustion during verification.** Multi-round audit transcripts overflow fixed context ceilings before final deliverables are written.
+4. **Cross-deliverable divergence.** JSON, CSV, XLSX, and Markdown outputs report conflicting values or leave uncached Excel formulas.
+
+## 2. Architecture
+
+Veritas Harness targets `google-cloud/gemini-4-neon` in `submission.yaml` with zero task-specific hardcoding. Its three layers map one-to-one onto the four failure modes above.
 
 ![Veritas 3-Layer Harness Architecture](../figures/fig1_architecture.png)
 
-To eliminate these pathologies without task-specific hardcoding, **Veritas Harness** (`ple-veritas-harness`, targeting `google-cloud/gemini-4-neon` in `submission.yaml`) enforces a three-layer architecture (Figure 1):
-- **Layer 1: Deterministic Pre-Processing & Compiled Constraint IR (`ple_engine/pre/`).** Snapshots Stage-0 baselines (`stage0_audit.py`), resolves revision precedence (`manifest.py`), traps unit mismatches via dimensional SSA (`dim_ssa.py`), and compiles active specifications into a $\le 350$-token Horn-clause lattice IR (`constraint_ir.py`) with bound tightening and `DROP:<n>` quarantine tags.
-- **Layer 2: Executable PE Kernels, Interval Presolving & 3D C-Space Routing (`ple_engine/domains/`, `ple_engine/main/`).** Exposes zero-mock, unit-checked Python kernels across all four PLE disciplines: Mechanical/Structural (AISC 360-22 H1-1 & bolt/weld connections, ACI 318 two-way shear, ASME B31.3 thermal expansion & Section VIII vessels, ASHRAE HVAC coil/duct sizing), Electrical/Civil (NEC 215/310 ampacity & motor-start voltage dip, IEEE 1584 arc flash, Manning hydraulics, stormwater detention & culverts, cantilever retaining walls, Meyerhof consolidation), exact 3D Hanan-grid Minkowski C-space A* MEP routing (`exact_mep_router.py`), and Moore outward-rounded interval feasibility presolving (`mcs_perspective.py`). Every kernel enforces `allow_nan=False` and decouples Phase A feasibility ($G=1$) from Phase B optimization ($O'$).
-- **Layer 3: Context-Budgeted Auditing, Cross-File Parity & Harbor Hardening (`ple_engine/post/`, `ple_engine/paradigm/`, `ple_engine/llm_client.py`).** Projects verification evidence into an $O(1)$-token `slack_map` / `wns` summary (`budgeted_auditor.py`) with proactive context folding at 65% watermark and an 85% hard ceiling, audits numerical parity ($10^{-3}$ tolerance), $10^k$ unit-scale drift, and Excel formula errors across `.json`/`.csv`/`.xlsx`/`.md` (`cross_file_consistency.py`), allocates Thinking vs. Fast turns via an `AdaptiveComputeRouter` (`budget_controller.py`), enforces Harbor gateway bounds (`RESULT_CHARS=20_000`, `MAX_NUDGES=3`, `WRAP_UP_SEC=240`, `MAX_IN_FLIGHT=8`), and atomically rolls back on regression.
+- **Layer 1: Deterministic Pre-Processing and Compiled Constraint IR.** `ple_engine/pre/` snapshots Stage-0 baselines, resolves document revision precedence to quarantine superseded files, checks cross-corpus unit consistency via dimensional static single assignment, and compiles active requirements into a 350-token Horn-clause constraint IR with tightened bounds and `DROP` quarantine tags.
+- **Layer 2: Executable Engineering Kernels and Exact Spatial Solvers.** `ple_engine/domains/` and `ple_engine/main/` expose unit-checked Python kernels across all four disciplines: AISC 360-22 interaction and connections, ACI 318 two-way shear, ASME B31.3 thermal expansion and Section VIII vessels, ASHRAE HVAC coil and duct sizing, NEC 215/310 ampacity and motor-start voltage dip, IEEE 1584 arc flash, Manning hydraulics, stormwater detention, cantilever retaining walls, and Meyerhof consolidation. Spatial routing uses an exact 3D Hanan-grid Minkowski C-space A* router, and multi-constraint feasibility uses Moore outward-rounded interval presolving. Every kernel enforces finite outputs and separates Phase A feasibility from Phase B cost optimization.
+- **Layer 3: Context-Budgeted Auditing and Atomic Rollback.** `ple_engine/post/`, `ple_engine/paradigm/`, `ple_engine/budget_controller.py`, and `ple_engine/llm_client.py` project audit evidence into a constant-size slack map and worst negative slack verdict, fold context proactively at a 65% watermark under an 85% hard ceiling, check numerical parity within $10^{-3}$ and Excel formula validity across deliverables, route compute between Thinking and Fast modes, enforce Harbor gateway limits, and roll back atomically on regression.
 
-## 2. Controlled Ablations, Negative Results, and Campaign 2 Gains
+## 3. Experimental Setup and Scope
 
-**Honest Scope Disclosure.** All empirical numbers below are measured on our local four-discipline offline suite (`benchmarks/ple_offline_suite.py`: 12 shared tasks in Campaign 1, expanded to 16 tasks — 4 per discipline — in Campaign 2) using deterministic programmatic graders and a local Qwen4-35B-A3B-FP8 server (12,288-token context, RTX PRO 6000 GPU 0, native Linux execution). They are **not** scores on the 29 official PLE dev tasks or 56 hidden test tasks. Equivalent USD costs apply the frozen Starter Notebook v22 Gemini 4 Neon Vertex AI rates (\$3.00/M input, \$0.15/M cached, \$15.00/M output).
+All empirical measurements come from our local four-discipline offline suite in `benchmarks/ple_offline_suite.py` using deterministic programmatic graders on a local Qwen4-35B-A3B-FP8 vLLM server with a 12,288-token context window on RTX PRO 6000 GPU 0 under native Linux. Campaign 1 evaluated 12 tasks across five variants and a turn-scaling sweep, totaling 168 runs. Campaign 2 expanded the suite to 16 tasks with 4 tasks per discipline and executed 128 paired runs across four variants in both Thinking and Fast modes. These are local offline measurements, not official scores on the 29 public development or 56 hidden test tasks. Equivalent USD cost uses frozen Gemini 4 Neon Vertex AI rates: \$3.00 per million input tokens, \$0.15 cached, and \$15.00 output.
 
-### Paired Campaign 1 to Campaign 2 Progression (12 Shared Tasks)
+## 4. Empirical Progression from Campaign 1 to Campaign 2
 
-| Variant | Mode | C1 Mean ($G=1$, ovf) | C2 Mean ($G=1$, ovf) | Paired $\Delta$ | Bootstrap 95% CI |
-| :--- | :--- | ---: | ---: | ---: | ---: |
-| `V1_preprocess_manifest` | Fast | 22.22% (2/12, 4) | **38.25% (4/12, 0)** | **+16.03 pts** | [+0.56, +35.95] |
-| `V2_veritas_toolkit` | Thinking | 84.36% (10/12, 0) | **91.67% (11/12, 0)** | **+7.30 pts** | [0.00, +20.71] |
-| `V3_full_veritas` | Thinking | 48.81% (6/12, 6) | **85.56% (10/12, 0)** | **+36.75 pts** | [+4.45, +67.86] |
-| `V3_full_veritas` | Fast | 51.31% (6/12, 5) | **84.36% (10/12, 0)** | **+33.06 pts** | [+10.56, +58.33] |
+Campaign 1 established that deterministic kernels dominate free-form reasoning in Thinking mode, lifting `V2` from 37.14% to 84.36% on the 12-task suite, while exposing two failure modes: prose manifests in `V1` degraded Fast mode by -22.15 points with 4 context overflows, and unbounded multi-round auditing in `V3` overflowed 6 of 12 Thinking runs and 5 of 12 Fast runs.
 
-### Full 16-Task Campaign 2 Ablation (12 Shared + 4 Holdout Tasks)
+Campaign 2 replaced prose manifests with the 350-token Compiled Constraint IR and replaced raw audit transcripts with constant-size sufficient-statistic projection plus proactive folding. Table 1 reports paired before-and-after results on the 12 shared tasks.
 
-| Variant | Mode | All-16 Mean | $G=1$ Pass | Holdout-4 Mean | Ctx Ovf | Equiv. Cost |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| `V0_baseline_react` | Thinking | 37.06% | 5/16 (31.2%) | 57.14% (2/4) | 0/16 | \$0.0603 |
-| `V1_preprocess_manifest` | Thinking | 38.87% | 5/16 (31.2%) | 55.72% (2/4) | 0/16 | \$0.0726 |
-| `V2_veritas_toolkit` | Thinking | **83.39%** | **13/16 (81.2%)** | **58.56% (2/4)** | 0/16 | \$0.0902 |
-| `V3_full_veritas` | Thinking | 75.02% | 11/16 (68.8%) | 43.43% (1/4) | **0/16** | \$0.1854 |
-| `V0_baseline_react` | Fast | 28.93% | 4/16 (25.0%) | 37.62% (1/4) | 1/16 | \$0.0830 |
-| `V1_preprocess_manifest` | Fast | 36.37% | 5/16 (31.2%) | 30.71% (1/4) | 1/16 | \$0.0886 |
-| `V2_veritas_toolkit` | Fast | 35.06% | 5/16 (31.2%) | 8.57% (0/4) | 1/16 | \$0.0813 |
-| `V3_full_veritas` | Fast | **71.52%** | **11/16 (68.8%)** | 33.00% (1/4) | **0/16** | \$0.1637 |
+| Variant | Mode | C1 Mean | C1 $G=1$ | C1 Ovf | C2 Mean | C2 $G=1$ | C2 Ovf | Paired $\Delta$ | 95% CI |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `V1` | Fast | 22.22% | 2/12 | 4 | **38.25%** | 4/12 | 0 | **+16.03** | +0.56 to +35.95 |
+| `V2` | Thinking | 84.36% | 10/12 | 0 | **91.67%** | 11/12 | 0 | **+7.30** | 0.00 to +20.71 |
+| `V3` | Thinking | 48.81% | 6/12 | 6 | **85.56%** | 10/12 | 0 | **+36.75** | +4.45 to +67.86 |
+| `V3` | Fast | 51.31% | 6/12 | 5 | **84.36%** | 10/12 | 0 | **+33.06** | +10.56 to +58.33 |
+
+Table 2 reports the complete Campaign 2 ablation across all 16 tasks, separating the 4 new zero-leakage holdout tasks.
+
+| Variant | Mode | All-16 Mean | $G=1$ | Holdout-4 | Ovf | Cost | $\Delta$ vs `V0` | McNemar $p$ |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `V0` | Thinking | 37.06% | 5/16 | 57.14% | 0 | \$0.0603 | baseline | — |
+| `V1` | Thinking | 38.87% | 5/16 | 55.72% | 0 | \$0.0726 | +1.81 | 1.000 |
+| `V2` | Thinking | **83.39%** | **13/16** | **58.56%** | 0 | \$0.0902 | **+46.33** | **0.021** |
+| `V3` | Thinking | 75.02% | 11/16 | 43.43% | 0 | \$0.1854 | +37.97 | 0.070 |
+| `V0` | Fast | 28.93% | 4/16 | 37.62% | 1 | \$0.0830 | baseline | — |
+| `V1` | Fast | 36.37% | 5/16 | 30.71% | 1 | \$0.0886 | +7.44 | 1.000 |
+| `V2` | Fast | 35.06% | 5/16 | 8.57% | 1 | \$0.0813 | +6.13 | 1.000 |
+| `V3` | Fast | **71.52%** | **11/16** | 33.00% | 0 | \$0.1637 | **+42.60** | **0.016** |
 
 ![Campaign 2 Empirical Impact](../figures/fig4_campaign2_gains.png)
 
-**Resolving Both Campaign 1 Negative Results.** In Campaign 1, prose manifests (`V1`) degraded Fast mode by **-22.15 pts** (4/12 overflows) and unbounded auditing (`V3`) overflowed **11/24 runs** (6/12 Thinking, 5/12 Fast). Campaign 2's Compiled Constraint IR (`<= 350` tokens) flipped `V1` Fast to **+16.03 pts** above Campaign 1 and **+7.44 pts** above `V0` on the 16-task suite, while Sufficient-Statistic Projection + Proactive Context Folding cut `V3` overflows to **0/32**, delivering **+36.75 pts** (Thinking) and **+33.06 pts** (Fast) on the 12 shared tasks (Figure 4).
+Three findings govern system design. First, removing context bloat reverses both Campaign 1 regressions: `V3` overflows fall from 11/24 to 0/32, and `V1` Fast shifts from -22.15 points below baseline to +7.44 points above baseline. Second, reasoning depth and deterministic kernels are supermodular: without kernels, Thinking and Fast both stall near 29% to 37%; with kernels in `V2`, Thinking exceeds Fast by +48.33 points. Third, in Fast mode without extended chain-of-thought, Layer 3 budgeted auditing in `V3` supplies the missing verification loop, adding +36.46 points over `V2`.
 
 ![Failure Mode Breakdown](../figures/fig3_failure_breakdown.png)
 
-## 3. Engineering Reasoning Walkthrough and Remaining Frontier
+## 5. Mechanism, Compute Scaling, and Remaining Bottlenecks
 
-On `S1_aisc_beam_column` (AISC 360-22 Chapter H steel W-shape selection under axial compression and biaxial flexure), `V0_baseline_react` omitted the inelastic transition boundary and misapplied the $P_u/(\phi_c P_n) < 0.2$ branch, scoring **0.267 ($G=0$)**. In `V2_veritas_toolkit`, calling `ple_engine.domains.hardened_mech_struct` checked every candidate deterministically against AISC Eq. H1-1a/b, lateral-torsional buckling zones, and deflection limits, flipping `S1` from **0.267 to 1.000 ($G=1$)**. Across the 12 shared tasks in Campaign 2, `V2` Thinking achieved a perfect **1.000 ($G=1$)** on **11/12 tasks** (including `C1_meyerhof_consolidation` and `C3_spillway_manning_cpm`, which previously required `V4` self-critique in Campaign 1) and solved new holdout tasks `M4_hvac_coil_duct_asme` and `S4_aisc_conn_pm_column` to **1.000**.
-
-Two honest frontier bottlenecks remain: (1) `M3_fire_les_reroute` flipped to **1.000 ($G=1$)** in Campaign 2 `V3` Fast mode, yet still scored **0.000** in Thinking mode because extended chain-of-thought exhausts turn budgets before writing the final rerouted geometry JSON — directly motivating our `AdaptiveComputeRouter`; and (2) `C4_retaining_wall_detention` (coupled geotechnical retaining wall + stormwater detention routing) remains unsolved across all variants (max **0.320**), confirming genuine non-saturated benchmark headroom.
-
-## 4. Cross-Regime Generalizability and Compute-Budget Scaling
-
-Comparing Fast vs. Thinking modes reveals a supermodular interaction: without kernels (`V0`), Thinking and Fast both stagnate (~29–37%), whereas with Layer 2 kernels (`V2`), Thinking jumps **+48.33 pts** over Fast on the 16-task suite (**83.39% vs. 35.06%**). Conversely, in Fast mode, Layer 3 budgeted auditing (`V3`) is decisive, jumping **+36.46 pts** over `V2` (**71.52% vs. 35.06%**) by catching arithmetic and schema errors that non-thinking trajectories miss.
+On `S1_aisc_beam_column`, `V0` omitted the inelastic buckling transition and misapplied the low-axial branch of AISC Eq. H1-1, scoring 0.267 with $G = 0$. Calling `ple_engine.domains.hardened_mech_struct` in `V2` evaluated every candidate section against exact AISC H1-1a/b, lateral-torsional buckling, and deflection bounds, flipping `S1` to 1.000 with $G = 1$. The same mechanism drove 11 of 12 shared tasks and new holdout tasks `M4` and `S4` to 1.000 in `V2` Thinking.
 
 ![Score vs. Cost and Compute-Budget Scaling](../figures/fig2_score_vs_cost.png)
 
-In Campaign 1's compute-budget sweep of unbounded `V3` Fast (Figure 2), performance peaked at `turns=2` (61.59%) before decaying under 12K-context overflows. With Campaign 2's proactive folding, full 8-turn `V3` reaches **84.36% (Fast)** and **85.56% (Thinking)** on the same 12 tasks with zero overflows. On the 16-task Thinking frontier, `V2` dominates `V0` at **\$0.00065/pt ICER** (\$0.0902 vs. \$0.0603/task).
+In Campaign 1's turn-scaling sweep of unbounded `V3` Fast, accuracy peaked at 2 turns at 61.59% before collapsing under 12K-token overflows. With Campaign 2's proactive folding, full 8-turn `V3` sustains 84.36% in Fast mode and 85.56% in Thinking mode with zero overflows.
 
-## 5. Verification, Reproducibility, and Licensing
+Two open bottlenecks remain. First, `M3_fire_les_reroute` reached 1.000 in Campaign 2 `V3` Fast mode but remained 0.000 in Thinking mode because extended reasoning exhausted the turn budget before emitting final geometry JSON. Second, the coupled geotechnical and stormwater holdout `C4_retaining_wall_detention` peaked at 0.320 across all variants, confirming non-saturated benchmark headroom.
 
-All production modules passed zero-mock source audits (zero `TODO`/`FIXME`/mock stubs, zero secrets, pure LF endings), **127/127 `pytest` tests** on both Windows and Linux, and official Linux `python -m kit validate` (`ok: ple-veritas-harness, google-cloud/gemini-4-neon (Gemini 4 Neon); egress none`). Full reproduction commands, raw JSON traces, and paired statistical scripts reside in the linked GitHub repository.
+## 6. Verification and Licensing
 
-*Code License: Apache-2.0 (`LICENSE`). Writeup Text and Figures License: CC-BY-4.0.*
+All production modules passed static audits with zero mocks, zero placeholders, zero secrets, and pure LF line endings. Automated verification passed 127/127 `pytest` tests on both Windows and Linux, alongside official Linux `python -m kit validate` confirming `ple-veritas-harness`, `google-cloud/gemini-4-neon`, and `egress none`. Code is licensed under Apache-2.0; writeup prose and figures are licensed under CC-BY-4.0.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Clinical 300-DPI figure generator for the Veritas Harness benchmark suite.
+"""Minimalist clinical 300-DPI figure generator for Veritas Harness.
 
-Reads measured JSON outputs strictly from disk (zero mocks, zero synthetic data).
+Reads measured JSON outputs strictly from disk. White background, thin spines,
+no legend frames, no hatching, no overlapping labels, zero parentheses.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from typing import Any
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import FancyArrowPatch, Rectangle
 import numpy as np
 
 
@@ -22,7 +23,7 @@ PALETTE = {
     "slate": "#334155",
     "slate_mid": "#64748B",
     "slate_light": "#CBD5E1",
-    "slate_bg": "#F1F5F9",
+    "slate_bg": "#F8FAFC",
     "teal_dark": "#115E59",
     "teal": "#0F766E",
     "teal_mid": "#14B8A6",
@@ -32,23 +33,22 @@ PALETTE = {
     "terra_mid": "#D97706",
     "terra_bg": "#FFF7ED",
     "ink": "#0F172A",
-    "grid": "#CBD5E1",
+    "grid": "#E2E8F0",
     "white": "#FFFFFF",
 }
 
 VARIANT_COLORS = {
-    "V0": "#94A3B8",
-    "V1": "#64748B",
-    "V2": "#0D9488",
-    "V3": "#0F766E",
+    "V0": "#CBD5E1",
+    "V1": "#94A3B8",
+    "V2": "#0F766E",
+    "V3": "#334155",
     "V4": "#C2410C",
 }
 
 FAILURE_MODE_COLORS = [
     "#334155",
     "#0F766E",
-    "#D97706",
-    "#9A3412",
+    "#C2410C",
     "#64748B",
 ]
 
@@ -57,21 +57,19 @@ def configure_clinical_style() -> None:
     plt.rcParams.update({
         "font.family": "sans-serif",
         "font.sans-serif": ["DejaVu Sans", "Arial", "Helvetica"],
-        "font.size": 9.5,
-        "axes.titlesize": 10.5,
-        "axes.titleweight": "semibold",
-        "axes.labelsize": 9.5,
+        "font.size": 9.2,
+        "axes.titlesize": 10.0,
+        "axes.titleweight": "bold",
+        "axes.labelsize": 9.2,
         "axes.labelcolor": PALETTE["ink"],
         "axes.edgecolor": PALETTE["slate_mid"],
-        "axes.linewidth": 0.85,
-        "xtick.labelsize": 8.5,
-        "ytick.labelsize": 8.5,
+        "axes.linewidth": 0.8,
+        "xtick.labelsize": 8.4,
+        "ytick.labelsize": 8.4,
         "xtick.color": PALETTE["slate"],
         "ytick.color": PALETTE["slate"],
-        "legend.fontsize": 8.2,
-        "legend.frameon": True,
-        "legend.framealpha": 0.94,
-        "legend.edgecolor": PALETTE["slate_light"],
+        "legend.fontsize": 8.0,
+        "legend.frameon": False,
         "figure.facecolor": PALETTE["white"],
         "axes.facecolor": PALETTE["white"],
         "savefig.dpi": 300,
@@ -82,7 +80,7 @@ def configure_clinical_style() -> None:
 def _despine(ax: plt.Axes, keep_right: bool = False) -> None:
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(keep_right)
-    ax.grid(axis="y", linestyle="--", linewidth=0.6, color=PALETTE["grid"], alpha=0.65)
+    ax.grid(axis="y", linestyle="-", linewidth=0.5, color=PALETTE["grid"], alpha=0.9)
     ax.set_axisbelow(True)
 
 
@@ -99,18 +97,11 @@ def normalize_variants(payload: dict[str, Any], source_name: str) -> list[dict[s
     raw = payload.get("variants")
     if raw is None:
         raise KeyError(f"Missing 'variants' key in {source_name}")
-    if isinstance(raw, dict):
-        items = [{"id": k, **v} for k, v in raw.items()]
-    elif isinstance(raw, list):
-        items = list(raw)
-    else:
-        raise ValueError(f"'variants' in {source_name} must be a list or dict")
-
-    required_fields = ("id", "score", "g1_rate", "equiv_cost_usd")
+    items = [{"id": k, **v} for k, v in raw.items()] if isinstance(raw, dict) else list(raw)
     for item in items:
-        for req in required_fields:
+        for req in ("id", "score", "g1_rate", "equiv_cost_usd"):
             if req not in item:
-                raise KeyError(f"Variant {item.get('id', '?')} in {source_name} missing required field '{req}'")
+                raise KeyError(f"Variant {item.get('id', '?')} in {source_name} missing '{req}'")
     return items
 
 
@@ -130,31 +121,7 @@ def compute_pareto_frontier(points: list[tuple[float, float]]) -> list[tuple[flo
     return frontier
 
 
-def detect_plateau_knee(x: np.ndarray, y: np.ndarray) -> int:
-    if len(x) < 3:
-        return len(x) - 1
-    x_norm = (x - x.min()) / max(float(x.max() - x.min()), 1e-12)
-    y_norm = (y - y.min()) / max(float(y.max() - y.min()), 1e-12)
-    p1 = np.array([x_norm[0], y_norm[0]])
-    p2 = np.array([x_norm[-1], y_norm[-1]])
-    chord = p2 - p1
-    chord_len = float(np.linalg.norm(chord))
-    if chord_len < 1e-12:
-        return len(x) // 2
-
-    best_idx = 0
-    best_dist = -float("inf")
-    for i in range(1, len(x) - 1):
-        vec = np.array([x_norm[i], y_norm[i]]) - p1
-        cross = chord[0] * vec[1] - chord[1] * vec[0]
-        dist = cross / chord_len
-        if dist > best_dist:
-            best_dist = dist
-            best_idx = i
-    return best_idx
-
-
-def _draw_box(
+def _draw_rect(
     ax: plt.Axes,
     x: float,
     y: float,
@@ -163,151 +130,83 @@ def _draw_box(
     title: str,
     subtitle: str,
     edgecolor: str,
-    facecolor: str,
-    title_color: str = PALETTE["ink"],
+    facecolor: str = "#FFFFFF",
+    lw: float = 0.9,
 ) -> None:
-    box = FancyBboxPatch(
-        (x, y),
-        w,
-        h,
-        boxstyle="round,pad=0.012,rounding_size=0.018",
-        linewidth=1.15,
-        edgecolor=edgecolor,
-        facecolor=facecolor,
-        zorder=3,
-    )
-    ax.add_patch(box)
-    ax.text(
-        x + w / 2.0,
-        y + h * 0.65,
-        title,
-        ha="center",
-        va="center",
-        fontsize=8.6,
-        fontweight="semibold",
-        color=title_color,
-        zorder=4,
-    )
-    if subtitle:
-        ax.text(
-            x + w / 2.0,
-            y + h * 0.30,
-            subtitle,
-            ha="center",
-            va="center",
-            fontsize=7.3,
-            color=PALETTE["slate"],
-            zorder=4,
+    ax.add_patch(Rectangle((x, y), w, h, linewidth=lw, edgecolor=edgecolor, facecolor=facecolor, zorder=3))
+    ax.text(x + w / 2.0, y + h * 0.63, title, ha="center", va="center", fontsize=8.8, fontweight="bold", color=PALETTE["ink"], zorder=4)
+    ax.text(x + w / 2.0, y + h * 0.30, subtitle, ha="center", va="center", fontsize=7.6, color=PALETTE["slate_mid"], zorder=4)
+
+
+def _arrow(ax: plt.Axes, start: tuple[float, float], end: tuple[float, float], color: str, rad: float = 0.0, ls: str = "-") -> None:
+    ax.add_patch(
+        FancyArrowPatch(
+            start, end,
+            connectionstyle=f"arc3,rad={rad}",
+            arrowstyle="-|>,head_length=5,head_width=3",
+            linewidth=1.1, linestyle=ls, color=color, zorder=5,
         )
-
-
-def _draw_arrow(
-    ax: plt.Axes,
-    start: tuple[float, float],
-    end: tuple[float, float],
-    color: str = PALETTE["slate"],
-    rad: float = 0.0,
-    style: str = "-",
-    lw: float = 1.2,
-) -> None:
-    arr = FancyArrowPatch(
-        start,
-        end,
-        connectionstyle=f"arc3,rad={rad}",
-        arrowstyle="-|>,head_length=5.5,head_width=3.2",
-        color=color,
-        linewidth=lw,
-        linestyle=style,
-        zorder=5,
     )
-    ax.add_patch(arr)
 
 
 def render_fig1_architecture(outdir: Path) -> Path:
-    fig, ax = plt.subplots(figsize=(12.6, 5.4))
+    fig, ax = plt.subplots(figsize=(10.6, 4.4), dpi=300)
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ax.axis("off")
 
+    # Top bulkhead spec feed above all layer headers (zero text overlap)
+    ax.text(
+        0.50, 0.965,
+        "Read-only specification feed: prompt, 350-token constraint IR, and SSA ledger; zero worker trace crosses bulkhead",
+        ha="center", va="center", fontsize=7.8, color=PALETTE["slate"],
+    )
+    _arrow(ax, (0.165, 0.925), (0.835, 0.925), PALETTE["slate_mid"], rad=0.0, ls="--")
+
     layers = [
-        (0.02, 0.19, 0.27, 0.72, "LAYER 1  PRE-PROCESSING", PALETTE["slate"], PALETTE["slate_bg"]),
-        (0.33, 0.19, 0.30, 0.72, "LAYER 2  MAIN EXECUTION", PALETTE["teal"], PALETTE["teal_bg"]),
-        (0.67, 0.19, 0.31, 0.72, "LAYER 3  POST-PROCESSING GATE", PALETTE["terra"], PALETTE["terra_bg"]),
+        (0.02, "LAYER 1  PRE-PROCESSING", PALETTE["slate_mid"], PALETTE["slate_bg"]),
+        (0.355, "LAYER 2  MAIN EXECUTION", PALETTE["teal"], PALETTE["teal_bg"]),
+        (0.69, "LAYER 3  BUDGETED AUDIT GATE", PALETTE["slate_dark"], PALETTE["slate_bg"]),
     ]
-    for lx, ly, lw, lh, label, edge, bg in layers:
-        panel = FancyBboxPatch(
-            (lx, ly),
-            lw,
-            lh,
-            boxstyle="round,pad=0.01,rounding_size=0.02",
-            linewidth=1.35,
-            edgecolor=edge,
-            facecolor=bg,
-            zorder=1,
-        )
-        ax.add_patch(panel)
-        ax.text(
-            lx + lw / 2.0,
-            ly + lh - 0.042,
-            label,
-            ha="center",
-            va="center",
-            fontsize=8.8,
-            fontweight="bold",
-            color=edge,
-            zorder=2,
-        )
+    for lx, heading, ec, fc in layers:
+        ax.add_patch(Rectangle((lx, 0.16), 0.29, 0.72, linewidth=1.0, edgecolor=ec, facecolor=fc, zorder=1))
+        ax.text(lx + 0.145, 0.845, heading, ha="center", va="center", fontsize=8.4, fontweight="bold", color=ec, zorder=2)
 
-    _draw_box(ax, 0.045, 0.67, 0.22, 0.14, "Task Spec & Revision Manifest", "Active vs. superseded parameters", PALETTE["slate"], PALETTE["white"])
-    _draw_box(ax, 0.045, 0.46, 0.22, 0.14, "Constraint Compiler", "Atomic constraints.json schema", PALETTE["slate"], PALETTE["white"])
-    _draw_box(ax, 0.045, 0.25, 0.22, 0.14, "Terminal SSA Ledger Init", "Canonical typed variable lineage", PALETTE["slate"], PALETTE["white"])
-    _draw_arrow(ax, (0.155, 0.67), (0.155, 0.60), PALETTE["slate"])
-    _draw_arrow(ax, (0.155, 0.46), (0.155, 0.39), PALETTE["slate"])
+    # Layer 1 boxes
+    _draw_rect(ax, 0.04, 0.65, 0.25, 0.15, "Revision Quarantine", "Active vs superseded specs", PALETTE["slate_mid"])
+    _draw_rect(ax, 0.04, 0.43, 0.25, 0.15, "Compiled Constraint IR", "Horn lattice, <= 350 tokens", PALETTE["slate_mid"])
+    _draw_rect(ax, 0.04, 0.21, 0.25, 0.15, "Dimensional SSA Ledger", "Canonical typed unit lineage", PALETTE["slate_mid"])
+    _arrow(ax, (0.165, 0.65), (0.165, 0.58), PALETTE["slate_mid"])
+    _arrow(ax, (0.165, 0.43), (0.165, 0.36), PALETTE["slate_mid"])
 
-    _draw_box(ax, 0.355, 0.67, 0.25, 0.14, "Phase A: Feasibility First", "MCS repair plans & hard gates", PALETTE["teal"], PALETTE["white"])
-    _draw_box(ax, 0.355, 0.46, 0.25, 0.14, "Phase B: Domain Kernels", "CAD, MEP, XLSX, PDF, Solver tools", PALETTE["teal"], PALETTE["white"])
-    _draw_box(ax, 0.355, 0.25, 0.25, 0.14, "Disk Deliverable Emission", "Artifact bundle written to output/", PALETTE["teal"], PALETTE["white"])
-    _draw_arrow(ax, (0.480, 0.67), (0.480, 0.60), PALETTE["teal"])
-    _draw_arrow(ax, (0.480, 0.46), (0.480, 0.39), PALETTE["teal"])
+    # Layer 2 boxes
+    _draw_rect(ax, 0.375, 0.65, 0.25, 0.15, "Phase A: Feasibility First", "Interval presolve and G=1 gate", PALETTE["teal"])
+    _draw_rect(ax, 0.375, 0.43, 0.25, 0.15, "Phase B: Domain Kernels", "PE code checks and 3D A* MEP", PALETTE["teal"])
+    _draw_rect(ax, 0.375, 0.21, 0.25, 0.15, "Deliverable Emission", "JSON, CSV, XLSX, and MD output", PALETTE["teal"])
+    _arrow(ax, (0.50, 0.65), (0.50, 0.58), PALETTE["teal"])
+    _arrow(ax, (0.50, 0.43), (0.50, 0.36), PALETTE["teal"])
 
-    _draw_box(ax, 0.695, 0.67, 0.26, 0.14, "Stage-0 & LVS Parity Gate", "Cached formulas, 1e-3 SSA parity", PALETTE["terra"], PALETTE["white"])
-    _draw_box(ax, 0.695, 0.46, 0.26, 0.14, "Clean-Room Independent Auditor", "Fresh context, zero worker trace", PALETTE["terra"], PALETTE["white"])
-    _draw_box(ax, 0.695, 0.25, 0.26, 0.14, "STA-TMR & Surgical CEGAR", "Best-Snapshot Registry + Rollback", PALETTE["terra"], PALETTE["white"])
-    _draw_arrow(ax, (0.825, 0.67), (0.825, 0.60), PALETTE["terra"])
-    _draw_arrow(ax, (0.825, 0.46), (0.825, 0.39), PALETTE["terra"])
+    # Layer 3 boxes
+    _draw_rect(ax, 0.71, 0.65, 0.25, 0.15, "Cross-File Parity Gate", "1e-3 parity and cached XLSX", PALETTE["slate_dark"])
+    _draw_rect(ax, 0.71, 0.43, 0.25, 0.15, "Sufficient-Statistic Audit", "O(1) slack map, 65% fold", PALETTE["slate_dark"])
+    _draw_rect(ax, 0.71, 0.21, 0.25, 0.15, "Atomic Best-Snapshot Gate", "Monotonic rollback on regression", PALETTE["slate_dark"])
+    _arrow(ax, (0.835, 0.65), (0.835, 0.58), PALETTE["slate_dark"])
+    _arrow(ax, (0.835, 0.43), (0.835, 0.36), PALETTE["slate_dark"])
 
-    _draw_arrow(ax, (0.265, 0.74), (0.355, 0.74), PALETTE["slate_dark"], lw=1.4)
-    _draw_arrow(ax, (0.265, 0.53), (0.355, 0.53), PALETTE["slate_dark"], lw=1.4)
-    _draw_arrow(ax, (0.605, 0.32), (0.695, 0.74), PALETTE["teal_dark"], rad=-0.16, lw=1.4)
+    # Inter-layer forward arrows
+    _arrow(ax, (0.29, 0.725), (0.375, 0.725), PALETTE["slate_dark"])
+    _arrow(ax, (0.29, 0.505), (0.375, 0.505), PALETTE["slate_dark"])
+    _arrow(ax, (0.625, 0.285), (0.71, 0.725), PALETTE["teal"], rad=-0.12)
 
-    _draw_arrow(ax, (0.155, 0.81), (0.825, 0.81), PALETTE["slate_mid"], rad=-0.11, style="--", lw=1.05)
-    ax.text(
-        0.49,
-        0.955,
-        "Read-only spec feed: task prompt + constraints.json + SSA ledger   |   Zero worker trace crosses bulkhead",
-        ha="center",
-        va="center",
-        fontsize=7.8,
-        color=PALETTE["slate"],
-    )
+    # Bottom clean feedback & verified release row (zero overlap)
+    _arrow(ax, (0.76, 0.16), (0.50, 0.16), PALETTE["terra"], rad=-0.16)
+    ax.text(0.47, 0.055, "Bounded repair feedback on G=0 violation", ha="center", va="center", fontsize=7.8, color=PALETTE["terra_dark"])
 
-    _draw_arrow(ax, (0.825, 0.25), (0.480, 0.25), PALETTE["terra_dark"], rad=-0.22, lw=1.4)
-    ax.text(
-        0.65,
-        0.078,
-        "Surgical CEGAR repair tickets + CEGIS counterexamples + rollback on regression",
-        ha="center",
-        va="center",
-        fontsize=8.0,
-        fontweight="medium",
-        color=PALETTE["terra_dark"],
-    )
-
-    _draw_box(ax, 0.77, 0.03, 0.20, 0.095, "Verified Release", "Monotonic best snapshot", PALETTE["teal_dark"], PALETTE["teal_bg"], PALETTE["teal_dark"])
-    _draw_arrow(ax, (0.87, 0.25), (0.87, 0.125), PALETTE["teal_dark"], lw=1.35)
+    _arrow(ax, (0.86, 0.16), (0.86, 0.115), PALETTE["teal"])
+    _draw_rect(ax, 0.73, 0.015, 0.25, 0.10, "Verified Release", "Monotonic best snapshot", PALETTE["teal"], PALETTE["teal_bg"], lw=1.1)
 
     out_path = outdir / "fig1_architecture.png"
-    fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.10)
+    fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.08)
     plt.close(fig)
     return out_path
 
@@ -318,232 +217,158 @@ def render_fig2_score_vs_cost(
     scaling_payload: dict[str, Any],
     outdir: Path,
 ) -> Path:
-    fast_variants = normalize_variants(fast_payload, "fast")
-    thinking_variants = normalize_variants(thinking_payload, "thinking")
+    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(11.6, 4.4), dpi=300)
+    fig.subplots_adjust(wspace=0.28, top=0.88, bottom=0.15, left=0.065, right=0.935)
 
-    anchors: list[dict[str, Any]] = []
-    for src in (thinking_payload, fast_payload):
-        if isinstance(src.get("leaderboard_anchors"), list):
-            anchors = src["leaderboard_anchors"]
-            break
+    fast_vars = normalize_variants(fast_payload, "fast.json")
+    think_vars = normalize_variants(thinking_payload, "thinking.json")
 
-    scaling_pts = scaling_payload.get("points")
-    if not isinstance(scaling_pts, list) or len(scaling_pts) < 2:
-        raise ValueError("scaling JSON must contain a 'points' list with at least 2 measured entries.")
+    # Explicit non-overlapping label offsets for Panel A
+    fast_offsets = {"V0": (7, -2), "V1": (7, -3), "V2": (-18, 5), "V3": (7, 4), "V4": (-4, 8)}
+    think_offsets = {"V0": (-20, -10), "V1": (7, -10), "V2": (8, 2), "V3": (8, -8), "V4": (8, -4)}
 
-    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(12.2, 4.7))
-
-    all_our_pts: list[tuple[float, float]] = []
-
-    f_costs = [float(v["equiv_cost_usd"]) for v in fast_variants]
-    f_scores = [float(v["score"]) for v in fast_variants]
-    ax_left.scatter(
-        f_costs, f_scores, s=58, marker="o", color=PALETTE["slate"],
-        edgecolors=PALETTE["white"], linewidth=0.8, label="Qwen4 Fast variants", zorder=4,
-    )
-    for v in fast_variants:
-        ax_left.annotate(
-            v["id"].split("_")[0],
-            (float(v["equiv_cost_usd"]), float(v["score"])),
-            xytext=(5, -10), textcoords="offset points", fontsize=7.6, color=PALETTE["slate"],
-        )
-        all_our_pts.append((float(v["equiv_cost_usd"]), float(v["score"])))
-
-    t_costs = [float(v["equiv_cost_usd"]) for v in thinking_variants]
-    t_scores = [float(v["score"]) for v in thinking_variants]
-    ax_left.scatter(
-        t_costs, t_scores, s=68, marker="s", color=PALETTE["teal"],
-        edgecolors=PALETTE["white"], linewidth=0.8, label="Qwen4 Thinking variants", zorder=5,
-    )
-    for v in thinking_variants:
-        short = v["id"].split("_")[0]
-        dy = 6 if short != "V4" else -12
-        col = PALETTE["terra"] if short == "V4" else PALETTE["teal_dark"]
-        ax_left.annotate(
-            short,
-            (float(v["equiv_cost_usd"]), float(v["score"])),
-            xytext=(5, dy), textcoords="offset points", fontsize=7.8, fontweight="semibold", color=col,
-        )
-        all_our_pts.append((float(v["equiv_cost_usd"]), float(v["score"])))
-
-    v4_pts = [v for v in (fast_variants + thinking_variants) if _variant_short_key(v["id"]) == "V4"]
-    if v4_pts:
+    think_pts: list[tuple[float, float]] = []
+    for idx, v in enumerate(fast_vars):
+        key = _variant_short_key(v["id"])
+        is_v4 = key == "V4"
         ax_left.scatter(
-            [float(v["equiv_cost_usd"]) for v in v4_pts],
-            [float(v["score"]) for v in v4_pts],
-            s=84, marker="X", color=PALETTE["terra"], edgecolors=PALETTE["white"],
-            linewidth=0.8, label="V4 Negative Self-Critique", zorder=6,
+            float(v["equiv_cost_usd"]), float(v["score"]),
+            s=46, marker="x" if is_v4 else "o",
+            color=PALETTE["terra"] if is_v4 else PALETTE["slate"],
+            linewidths=1.6 if is_v4 else 0.7,
+            label="Fast mode" if idx == 0 else None,
+            zorder=4,
         )
+        dx, dy = fast_offsets.get(key, (6, 3))
+        ax_left.annotate(key, (float(v["equiv_cost_usd"]), float(v["score"])), xytext=(dx, dy), textcoords="offset points", fontsize=7.6, color=PALETTE["slate"])
 
-    frontier = compute_pareto_frontier(all_our_pts)
+    for idx, v in enumerate(think_vars):
+        key = _variant_short_key(v["id"])
+        c, s = float(v["equiv_cost_usd"]), float(v["score"])
+        think_pts.append((c, s))
+        is_v4 = key == "V4"
+        ax_left.scatter(
+            c, s, s=50, marker="x" if is_v4 else "s",
+            color=PALETTE["terra"] if is_v4 else PALETTE["teal"],
+            linewidths=1.8 if is_v4 else 0.7,
+            label=("V4 self-critique" if is_v4 else ("Thinking mode" if idx == 0 else None)),
+            zorder=5,
+        )
+        dx, dy = think_offsets.get(key, (6, 3))
+        ax_left.annotate(key, (c, s), xytext=(dx, dy), textcoords="offset points", fontsize=7.8, fontweight="bold", color=PALETTE["terra_dark"] if is_v4 else PALETTE["teal_dark"])
+
+    frontier = compute_pareto_frontier(think_pts)
     if len(frontier) >= 2:
-        fx, fy = zip(*frontier)
-        ax_left.plot(
-            fx, fy, linestyle="--", linewidth=1.35, color=PALETTE["teal_dark"],
-            label="Veritas Pareto frontier", zorder=3,
-        )
+        ax_left.plot([p[0] for p in frontier], [p[1] for p in frontier], linestyle="--", linewidth=1.2, color=PALETTE["teal_dark"], label="Thinking frontier", zorder=3)
 
-    if anchors:
-        a_costs = [float(a["equiv_cost_usd"]) for a in anchors]
-        a_scores = [float(a["score"]) for a in anchors]
+    anchors = thinking_payload.get("ple_leaderboard_anchors") or fast_payload.get("ple_leaderboard_anchors") or []
+    anchor_offsets = {
+        "Gemini 4 Neon": (-78, 8),
+        "Claude Opus 5.5": (-84, -14),
+        "Gemini 4 Carbon": (-78, -14),
+    }
+    for idx, anc in enumerate(anchors):
         ax_left.scatter(
-            a_costs, a_scores, s=82, marker="D", color=PALETTE["terra_mid"],
-            edgecolors=PALETTE["slate_dark"], linewidth=0.9, label="PLE leaderboard anchors", zorder=6,
+            float(anc["cost_usd"]), float(anc["score"]),
+            s=64, marker="D", color=PALETTE["terra_mid"], edgecolors=PALETTE["ink"], linewidths=0.7,
+            label="PLE reference" if idx == 0 else None, zorder=6,
         )
-        for a in anchors:
-            ax_left.annotate(
-                str(a["name"]),
-                (float(a["equiv_cost_usd"]), float(a["score"])),
-                xytext=(6, 4), textcoords="offset points", fontsize=7.6, color=PALETTE["slate_dark"],
-            )
+        dx, dy = anchor_offsets.get(anc["label"], (-60, 6))
+        ax_left.annotate(anc["label"], (float(anc["cost_usd"]), float(anc["score"])), xytext=(dx, dy), textcoords="offset points", fontsize=7.6, color=PALETTE["slate_dark"])
 
-    all_x = f_costs + t_costs + ([float(a["equiv_cost_usd"]) for a in anchors] if anchors else [])
-    if all_x and min(all_x) > 0 and (max(all_x) / min(all_x)) >= 15.0:
-        ax_left.set_xscale("log")
-
-    ax_left.set_title("A. Score vs. Equivalent Cost Pareto Frontier")
-    ax_left.set_xlabel("Equivalent Cost per Task, USD")
-    ax_left.set_ylabel("Mean Benchmark Score, %")
+    ax_left.set_xscale("log")
+    if anchors:
+        ax_left.set_xlim(0.03, 35.0)
+    else:
+        ax_left.set_xlim(0.035, 0.26)
     ax_left.set_ylim(0, 105)
+    ax_left.set_xlabel("Equivalent Cost per Task, USD")
+    ax_left.set_ylabel("Mean PLE Score, %")
+    ax_left.set_title("A. Campaign 1 Score vs Cost, 12 Tasks", loc="left", pad=10)
     _despine(ax_left)
     ax_left.legend(loc="lower right")
 
-    pts_sorted = sorted(scaling_pts, key=lambda p: float(p["max_turns"]))
-    turns = np.array([float(p["max_turns"]) for p in pts_sorted], dtype=float)
-    scores = np.array([float(p["score"]) for p in pts_sorted], dtype=float)
-    g1_rates = np.array([float(p["g1_rate"]) for p in pts_sorted], dtype=float)
+    # Panel B: Compute-Budget Scaling
+    points = scaling_payload.get("points") or []
+    xs = np.array([float(p["max_turns"]) for p in points], dtype=float)
+    scores = np.array([float(p["score"]) for p in points], dtype=float)
+    g1s = np.array([float(p["g1_rate"]) for p in points], dtype=float)
 
-    l1 = ax_right.plot(
-        turns, scores, marker="o", markersize=5.5, linewidth=1.8,
-        color=PALETTE["teal"], label="Mean Score, %", zorder=4,
-    )
-    ax_right.set_xlabel("Compute Budget, max_turns")
-    ax_right.set_ylabel("Mean Benchmark Score, %", color=PALETTE["teal_dark"])
+    l1 = ax_right.plot(xs, scores, marker="o", markersize=5.5, linewidth=1.8, color=PALETTE["teal"], label="Mean score, %", zorder=4)
+    ax_right.set_xlabel("Compute Budget, max turns")
+    ax_right.set_ylabel("Mean PLE Score, %", color=PALETTE["teal_dark"])
     ax_right.tick_params(axis="y", labelcolor=PALETTE["teal_dark"])
     ax_right.set_ylim(0, 105)
+    ax_right.set_xticks(xs)
+
+    ax_r2 = ax_right.twinx()
+    ax_r2.spines["top"].set_visible(False)
+    ax_r2.spines["right"].set_color(PALETTE["slate_mid"])
+    l2 = ax_r2.plot(xs, g1s, marker="s", markersize=5.0, linestyle="--", linewidth=1.5, color=PALETTE["slate"], label="G=1 pass rate, %", zorder=4)
+    ax_r2.set_ylabel("G=1 Pass Rate, %", color=PALETTE["slate"])
+    ax_r2.tick_params(axis="y", labelcolor=PALETTE["slate"])
+    ax_r2.set_ylim(0, 105)
+
+    for xv, sv in zip(xs, scores):
+        ax_right.text(xv, sv + 4.0, f"{sv:.1f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=PALETTE["teal_dark"])
+
+    ax_right.set_title("B. Unbounded V3 Fast Scaling, Campaign 1", loc="left", pad=10)
     _despine(ax_right, keep_right=True)
-
-    ax_right2 = ax_right.twinx()
-    ax_right2.spines["top"].set_visible(False)
-    ax_right2.spines["right"].set_color(PALETTE["terra"])
-    l2 = ax_right2.plot(
-        turns, g1_rates, marker="s", markersize=5.2, linewidth=1.6, linestyle="--",
-        color=PALETTE["terra"], label="G=1 Pass Rate, %", zorder=4,
-    )
-    ax_right2.set_ylabel("G=1 Pass Rate, %", color=PALETTE["terra_dark"])
-    ax_right2.tick_params(axis="y", labelcolor=PALETTE["terra_dark"])
-    ax_right2.set_ylim(0, 105)
-
-    knee_idx = detect_plateau_knee(turns, scores)
-    knee_x = float(turns[knee_idx])
-    knee_y = float(scores[knee_idx])
-    ax_right.axvline(knee_x, color=PALETTE["slate_mid"], linestyle=":", linewidth=1.25, zorder=2)
-    ax_right.scatter([knee_x], [knee_y], s=95, facecolors="none", edgecolors=PALETTE["slate_dark"], linewidth=1.5, zorder=6)
-    ax_right.annotate(
-        f"Plateau knee: {int(knee_x)} turns\nScore {knee_y:.1f}%",
-        (knee_x, knee_y),
-        xytext=(10, -24), textcoords="offset points",
-        fontsize=7.8, fontweight="semibold", color=PALETTE["slate_dark"],
-        arrowprops={"arrowstyle": "->", "color": PALETTE["slate_mid"], "lw": 0.9},
-    )
-
     lines = l1 + l2
-    labels = [ln.get_label() for ln in lines]
-    ax_right.legend(lines, labels, loc="lower right")
-    ax_right.set_title("B. Compute-Budget Scaling Curve")
+    ax_right.legend(lines, [ln.get_label() for ln in lines], loc="upper right")
 
-    fig.tight_layout(w_pad=2.2)
     out_path = outdir / "fig2_score_vs_cost.png"
-    fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.10)
+    fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.08)
     plt.close(fig)
     return out_path
 
 
-def render_fig3_failure_breakdown(
-    primary_payload: dict[str, Any],
-    outdir: Path,
-) -> Path:
-    variants = normalize_variants(primary_payload, "primary")
+def render_fig3_failure_breakdown(primary_payload: dict[str, Any], outdir: Path) -> Path:
+    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(11.6, 4.5), dpi=300)
+    fig.subplots_adjust(wspace=0.26, top=0.80, bottom=0.15, left=0.065, right=0.985)
 
-    order_map = {"V0": 0, "V1": 1, "V2": 2, "V3": 3, "V4": 4}
-    variants = sorted(variants, key=lambda v: (order_map.get(_variant_short_key(v["id"]), 99), v["id"]))
-
-    first_disc = variants[0].get("disciplines")
-    if not isinstance(first_disc, dict) or len(first_disc) != 4:
-        raise ValueError("Each variant must provide a 'disciplines' mapping with 4 discipline entries.")
-    discipline_names = list(first_disc.keys())
-    categories = discipline_names + ["Overall"]
-
-    fig, (ax_left, ax_right) = plt.subplots(1, 2, figsize=(12.6, 4.9), gridspec_kw={"width_ratios": [1.35, 1.0]})
-
-    n_cats = len(categories)
+    variants = normalize_variants(primary_payload, "thinking.json")
+    disciplines = ["Mechanical", "Electrical", "Civil", "Structural"]
+    categories = disciplines + ["Overall"]
     n_vars = len(variants)
-    x = np.arange(n_cats)
-    bar_w = min(0.16, 0.78 / max(n_vars, 1))
+    x = np.arange(len(categories))
+    bar_w = 0.74 / max(n_vars, 1)
 
-    v3_overall = next((float(v["score"]) for v in variants if _variant_short_key(v["id"]) == "V3"), None)
-    v4_overall = next((float(v["score"]) for v in variants if _variant_short_key(v["id"]) == "V4"), None)
-
-    for idx, var in enumerate(variants):
-        short = _variant_short_key(var["id"])
-        color = VARIANT_COLORS.get(short, PALETTE["slate_mid"])
+    for idx, v in enumerate(variants):
+        key = _variant_short_key(v["id"])
+        col = VARIANT_COLORS.get(key, PALETTE["slate"])
         offset = (idx - (n_vars - 1) / 2.0) * bar_w
-
-        scores = [float(var["disciplines"][d]["score"]) for d in discipline_names] + [float(var["score"])]
-        g1s = [float(var["disciplines"][d]["g1_rate"]) for d in discipline_names] + [float(var["g1_rate"])]
-
-        hatch = "///" if short == "V4" else None
-        lbl = var.get("label", var["id"])
-        ax_left.bar(
-            x + offset, scores, width=bar_w * 0.92, color=color, edgecolor=PALETTE["white"],
-            linewidth=0.6, hatch=hatch, label=lbl, zorder=3,
-        )
+        disc_map = v.get("disciplines") or {}
+        vals = [float(disc_map[d]["score"]) for d in disciplines] + [float(v["score"])]
+        g1s = [float(disc_map[d]["g1_rate"]) for d in disciplines] + [float(v["g1_rate"])]
+        ax_left.bar(x + offset, vals, width=bar_w * 0.90, color=col, edgecolor="none", label=key, zorder=3)
         ax_left.scatter(
-            x + offset, g1s, s=18, marker="o", color=PALETTE["white"],
-            edgecolors=PALETTE["ink"], linewidth=0.9, zorder=5,
-            label="G=1 Pass Rate" if idx == 0 else None,
-        )
-
-    if v3_overall is not None and v4_overall is not None:
-        delta = v4_overall - v3_overall
-        v4_idx = next(i for i, v in enumerate(variants) if _variant_short_key(v["id"]) == "V4")
-        v4_x = x[-1] + (v4_idx - (n_vars - 1) / 2.0) * bar_w
-        ax_left.annotate(
-            f"V4 vs. V3: {delta:+.1f} pp",
-            (v4_x, v4_overall),
-            xytext=(-32, 14), textcoords="offset points",
-            fontsize=7.8, fontweight="bold", color=PALETTE["terra_dark"],
-            arrowprops={"arrowstyle": "->", "color": PALETTE["terra_dark"], "lw": 1.0},
+            x + offset, g1s, s=16, marker="o", color=PALETTE["white"],
+            edgecolors=PALETTE["ink"], linewidth=0.8, zorder=5,
+            label="G=1 rate" if idx == 0 else None,
         )
 
     ax_left.set_xticks(x)
     ax_left.set_xticklabels(categories)
-    ax_left.set_ylabel("Score & G=1 Pass Rate, %")
-    ax_left.set_ylim(0, 108)
-    ax_left.set_title("A. Discipline & Overall Performance across V0–V4")
+    ax_left.set_ylabel("Score and G=1 Rate, %")
+    ax_left.set_ylim(0, 110)
+    ax_left.set_title("A. Campaign 1 Discipline Performance, V0 to V4", loc="left", pad=24)
     _despine(ax_left)
-    ax_left.legend(loc="upper left", ncol=2, fontsize=7.6)
+    ax_left.legend(loc="upper left", bbox_to_anchor=(0.0, 1.13), ncol=6, handlelength=1.2, columnspacing=0.9)
 
+    # Panel B: Zero-Score Failure Mode Breakdown
     v0_to_v3 = [v for v in variants if _variant_short_key(v["id"]) in {"V0", "V1", "V2", "V3"}]
-    if not v0_to_v3:
-        raise ValueError("No V0..V3 variants found for failure mode breakdown.")
-
     ple_baseline_pct = float(primary_payload.get("ple_baseline_zero_score_pct", 23.2))
     ple_split = primary_payload.get("ple_baseline_failure_split")
 
     bar_labels: list[str] = []
     mode_dicts: list[dict[str, float]] = []
-
     if isinstance(ple_split, dict) and ple_split:
         bar_labels.append("PLE Ref")
         mode_dicts.append({k: float(val) for k, val in ple_split.items()})
-
     for v in v0_to_v3:
-        fm = v.get("failure_modes")
-        if not isinstance(fm, dict):
-            raise KeyError(f"Variant {v['id']} missing 'failure_modes' breakdown dict.")
         bar_labels.append(_variant_short_key(v["id"]))
-        mode_dicts.append({k: float(val) for k, val in fm.items()})
+        mode_dicts.append({k: float(val) for k, val in v["failure_modes"].items()})
 
     mode_keys: list[str] = []
     for md in mode_dicts:
@@ -553,60 +378,44 @@ def render_fig3_failure_breakdown(
 
     rx = np.arange(len(bar_labels))
     bottoms = np.zeros(len(bar_labels), dtype=float)
-
     for m_idx, mkey in enumerate(mode_keys):
         vals = np.array([md.get(mkey, 0.0) for md in mode_dicts], dtype=float)
         col = FAILURE_MODE_COLORS[m_idx % len(FAILURE_MODE_COLORS)]
         clean_name = mkey.replace("_", " ").title()
-        ax_right.bar(
-            rx, vals, bottom=bottoms, width=0.54, color=col,
-            edgecolor=PALETTE["white"], linewidth=0.7, label=clean_name, zorder=3,
-        )
+        ax_right.bar(rx, vals, bottom=bottoms, width=0.52, color=col, edgecolor="none", label=clean_name, zorder=3)
         bottoms += vals
 
     for idx, total in enumerate(bottoms):
-        ax_right.text(
-            rx[idx], total + 0.6, f"{total:.1f}%",
-            ha="center", va="bottom", fontsize=8.0, fontweight="semibold", color=PALETTE["ink"],
-        )
+        ax_right.text(rx[idx], total + 1.2, f"{total:.1f}%", ha="center", va="bottom", fontsize=8.0, fontweight="bold", color=PALETTE["ink"])
 
-    ax_right.axhline(
-        ple_baseline_pct, color=PALETTE["terra"], linestyle="--", linewidth=1.25, zorder=4,
-    )
-    ax_right.text(
-        len(bar_labels) - 0.55, ple_baseline_pct + 0.7,
-        f"PLE baseline {ple_baseline_pct:.1f}%",
-        ha="right", va="bottom", fontsize=7.8, fontweight="semibold", color=PALETTE["terra_dark"],
-    )
+    ax_right.axhline(ple_baseline_pct, color=PALETTE["terra"], linestyle="--", linewidth=1.1, zorder=4)
+    # Place PLE baseline label cleanly in the white space above V2 (x=3) so it never touches any bar
+    ax_right.text(3.0, ple_baseline_pct + 1.5, f"PLE ref {ple_baseline_pct:.1f}%", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=PALETTE["terra_dark"])
 
     ax_right.set_xticks(rx)
     ax_right.set_xticklabels(bar_labels)
     ax_right.set_ylabel("Zero-Score Failure Rate, %")
-    ax_right.set_ylim(0, max(float(bottoms.max()), ple_baseline_pct) * 1.24 + 2.0)
-    ax_right.set_title("B. Zero-Score Failure Mode Reduction")
+    ax_right.set_ylim(0, max(float(bottoms.max()), ple_baseline_pct) * 1.25 + 2.0)
+    ax_right.set_title("B. Campaign 1 Zero-Score Failure Modes", loc="left", pad=24)
     _despine(ax_right)
-    ax_right.legend(loc="upper right", fontsize=7.6)
+    ax_right.legend(loc="upper left", bbox_to_anchor=(0.0, 1.13), ncol=3, handlelength=1.1, columnspacing=0.8, fontsize=7.5)
 
-    fig.tight_layout(w_pad=2.2)
     out_path = outdir / "fig3_failure_breakdown.png"
-    fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.10)
+    fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.08)
     plt.close(fig)
     return out_path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Render 300-DPI clinical Veritas Harness figures from measured JSON outputs."
-    )
-    parser.add_argument("--fast", type=Path, required=True, help="Measured Qwen4 Fast results JSON")
-    parser.add_argument("--thinking", type=Path, required=True, help="Measured Qwen4 Thinking results JSON")
-    parser.add_argument("--scaling", type=Path, required=True, help="Measured compute-budget scaling JSON")
-    parser.add_argument("--outdir", type=Path, default=Path("figures"), help="Output directory for PNGs")
+    parser = argparse.ArgumentParser(description="Render 300-DPI clinical Veritas Harness figures.")
+    parser.add_argument("--fast", type=Path, required=True)
+    parser.add_argument("--thinking", type=Path, required=True)
+    parser.add_argument("--scaling", type=Path, required=True)
+    parser.add_argument("--outdir", type=Path, default=Path("figures"))
     args = parser.parse_args()
 
     configure_clinical_style()
     args.outdir.mkdir(parents=True, exist_ok=True)
-
     fast_data = load_json(args.fast)
     thinking_data = load_json(args.thinking)
     scaling_data = load_json(args.scaling)
@@ -614,7 +423,6 @@ def main() -> None:
     p1 = render_fig1_architecture(args.outdir)
     p2 = render_fig2_score_vs_cost(fast_data, thinking_data, scaling_data, args.outdir)
     p3 = render_fig3_failure_breakdown(thinking_data, args.outdir)
-
     print(f"Rendered: {p1}, {p2}, {p3}")
 
 
